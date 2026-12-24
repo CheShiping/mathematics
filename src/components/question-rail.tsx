@@ -1,0 +1,211 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { padNo } from "@/lib/labels";
+import type { MarkStatus } from "@/lib/types";
+
+export interface RailItem {
+  id: string;
+  year: number;
+  no: string;
+  status?: MarkStatus;
+}
+
+const VISIBLE = 7;
+
+interface QuestionRailProps {
+  items: RailItem[];
+  currentId: string;
+  baseHref: string;
+  query: string;
+  pointLabel: string;
+  pointOptions?: Array<{ id: string; label: string }>;
+  activePointId?: string | null;
+  onSelectPoint?: (id: string) => void;
+}
+
+export function QuestionRail({
+  items,
+  currentId,
+  baseHref,
+  query,
+  pointLabel,
+  pointOptions = [],
+  activePointId,
+  onSelectPoint,
+}: QuestionRailProps) {
+  const [start, setStart] = useState(0);
+  const [dir, setDir] = useState<"up" | "down">("down");
+  const startRef = useRef(0);
+  const currentIndex = items.findIndex((it) => it.id === currentId);
+  const maxStart = Math.max(0, items.length - VISIBLE);
+
+  useEffect(() => {
+    startRef.current = start;
+  }, [start]);
+
+  // 当前题目变化时，把窗口移到包含当前题号的位置（带方向）
+  useEffect(() => {
+    if (currentIndex < 0) {
+      setStart(0);
+      return;
+    }
+    const cur = startRef.current;
+    if (currentIndex >= cur && currentIndex < cur + VISIBLE) return;
+    const next = Math.max(0, Math.min(currentIndex - Math.floor(VISIBLE / 2), maxStart));
+    if (next === cur) return;
+    setDir(next > cur ? "down" : "up");
+    setStart(next);
+  }, [currentIndex, maxStart, items.length]);
+
+  // 题号集合变化（切换知识点）时回到顶部
+  useEffect(() => {
+    setStart(0);
+  }, [pointLabel, items.length]);
+
+  const pageUp = () => {
+    if (startRef.current <= 0) return;
+    setDir("up");
+    setStart((s) => Math.max(0, s - VISIBLE));
+  };
+
+  const pageDown = () => {
+    if (startRef.current >= maxStart) return;
+    setDir("down");
+    setStart((s) => Math.min(maxStart, s + VISIBLE));
+  };
+
+  const canUp = start > 0;
+  const canDown = start < maxStart;
+  const visible = items.slice(start, start + VISIBLE);
+  const rangeStart = items.length ? start + 1 : 0;
+  const rangeEnd = Math.min(start + VISIBLE, items.length);
+
+  return (
+    <div className="flex flex-col border border-border bg-card">
+      <div className="border-b border-border px-4 py-3">
+        <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+          Same Point · 同考点
+        </p>
+        <h3 className="mt-1 font-serif text-[16px] leading-snug">同考点题号</h3>
+        {pointLabel ? (
+          <p className="mt-1.5 text-[12px] leading-snug text-muted-foreground">{pointLabel}</p>
+        ) : null}
+        {pointOptions.length > 1 && onSelectPoint ? (
+          <div className="mt-2 flex flex-wrap gap-1">
+            {pointOptions.map((pt) => (
+              <button
+                key={pt.id}
+                type="button"
+                onClick={() => onSelectPoint(pt.id)}
+                className={cn(
+                  "border px-1.5 py-0.5 text-left font-serif text-[11px] leading-snug transition-colors",
+                  pt.id === activePointId
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border text-muted-foreground hover:border-primary hover:bg-secondary hover:text-secondary-foreground"
+                )}
+              >
+                {pt.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <p className="mt-2 font-mono text-[10px] text-muted-foreground">
+          共 {items.length} 题 · 跨年份关联
+        </p>
+      </div>
+
+      <div
+        key={start}
+        className={cn(
+          "flex flex-col divide-y divide-border/70",
+          visible.length > 0 && (dir === "down" ? "rail-shift-down" : "rail-shift-up")
+        )}
+      >
+        {visible.map((it) => {
+          const current = it.id === currentId;
+          return (
+            <Link
+              key={it.id}
+              href={`${baseHref}/${it.id}${query}`}
+              aria-current={current ? "page" : undefined}
+              className={cn(
+                "flex items-center justify-between gap-2 border-l-2 px-3 py-2.5 no-underline transition-colors",
+                current
+                  ? "border-primary bg-secondary text-secondary-foreground"
+                  : "border-transparent hover:bg-secondary/50"
+              )}
+            >
+              <span className="flex items-baseline gap-2">
+                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                  {it.year}
+                </span>
+                <span
+                  className={cn(
+                    "font-mono text-[13px] tabular-nums",
+                    current ? "text-primary" : "text-foreground/85"
+                  )}
+                >
+                  第 {padNo(it.no)} 题
+                </span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                {current ? (
+                  <span className="font-mono text-[10px] text-primary">当前</span>
+                ) : null}
+                {it.status ? (
+                  <span
+                    className={cn(
+                      "size-1.5 rounded-full",
+                      it.status === "correct" ? "bg-correct" : "bg-wrong"
+                    )}
+                    aria-hidden="true"
+                  />
+                ) : null}
+              </span>
+            </Link>
+          );
+        })}
+        {items.length === 0 ? (
+          <p className="px-4 py-6 text-center text-[12px] text-muted-foreground">
+            暂无同考点题号
+          </p>
+        ) : null}
+      </div>
+
+      <div className="flex items-center justify-between gap-2 border-t border-border px-2 py-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          disabled={!canUp}
+          onClick={pageUp}
+          aria-label="上移一页题号"
+          className="rounded-none border-border bg-transparent font-mono text-[11px] transition-transform duration-150 ease-out hover:bg-secondary active:scale-95"
+        >
+          <ChevronUp className="size-3.5" />
+          上移
+        </Button>
+        <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+          {rangeStart}–{rangeEnd} / {items.length}
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          disabled={!canDown}
+          onClick={pageDown}
+          aria-label="下移一页题号"
+          className="rounded-none border-border bg-transparent font-mono text-[11px] transition-transform duration-150 ease-out hover:bg-secondary active:scale-95"
+        >
+          下移
+          <ChevronDown className="size-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,707 @@
+{
+ "provinces": [
+  {
+   "name": "安徽",
+   "slug": "anhui",
+   "subjects": [
+    {
+     "id": "b2fd1c94-55dd-41eb-a2f8-36bc89be4aa4",
+     "name": "安徽专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2013,
+      2012,
+      2011
+     ],
+     "questionCount": 270,
+     "paperCount": 10
+    }
+   ]
+  },
+  {
+   "name": "重庆",
+   "slug": "chongqing",
+   "subjects": [
+    {
+     "id": "325d8dd6-dc99-482a-86ce-3b97a9bfeb7e",
+     "name": "重庆专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013,
+      2012,
+      2011
+     ],
+     "questionCount": 334,
+     "paperCount": 16
+    }
+   ]
+  },
+  {
+   "name": "福建",
+   "slug": "fujian",
+   "subjects": [
+    {
+     "id": "90fdc059-8a6e-4b7d-8fa8-9f6d6203165d",
+     "name": "福建专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013,
+      2012,
+      2011
+     ],
+     "questionCount": 408,
+     "paperCount": 16
+    }
+   ]
+  },
+  {
+   "name": "甘肃",
+   "slug": "gansu",
+   "subjects": [
+    {
+     "id": "21d45da4-0c01-4d9a-a99a-72beb83209db",
+     "name": "甘肃专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025
+     ],
+     "questionCount": 66,
+     "paperCount": 2
+    }
+   ]
+  },
+  {
+   "name": "广东",
+   "slug": "guangdong",
+   "subjects": [
+    {
+     "id": "d378971a-392f-4eef-8c6e-0fb9d288f3f4",
+     "name": "广东专插本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013,
+      2012,
+      2011
+     ],
+     "questionCount": 320,
+     "paperCount": 16
+    }
+   ]
+  },
+  {
+   "name": "广西",
+   "slug": "guangxi",
+   "subjects": [
+    {
+     "id": "a3a54d24-06cc-4bf1-997a-9c01055a973a",
+     "name": "广西专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025
+     ],
+     "questionCount": 46,
+     "paperCount": 2
+    }
+   ]
+  },
+  {
+   "name": "贵州",
+   "slug": "guizhou",
+   "subjects": [
+    {
+     "id": "66f7b093-d530-4fb5-bb6f-cca2a329c80c",
+     "name": "贵州专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013,
+      2012,
+      2011
+     ],
+     "questionCount": 428,
+     "paperCount": 16
+    }
+   ]
+  },
+  {
+   "name": "海南",
+   "slug": "hainan",
+   "subjects": [
+    {
+     "id": "f4eb2c52-89f1-497b-9460-d1b2b60bdd33",
+     "name": "海南专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022
+     ],
+     "questionCount": 123,
+     "paperCount": 5
+    }
+   ]
+  },
+  {
+   "name": "河北",
+   "slug": "hebei",
+   "subjects": [
+    {
+     "id": "d53bfb4f-243f-4d3d-8de1-8e63d2af5822",
+     "name": "河北专升本 · 数学一",
+     "shortName": "数学一",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013,
+      2012,
+      2011
+     ],
+     "questionCount": 327,
+     "paperCount": 16
+    },
+    {
+     "id": "31ea3601-7ed1-4915-ae7c-38aa6114cd82",
+     "name": "河北专升本 · 数学二",
+     "shortName": "数学二",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013,
+      2012,
+      2011
+     ],
+     "questionCount": 321,
+     "paperCount": 16
+    }
+   ]
+  },
+  {
+   "name": "河南",
+   "slug": "henan",
+   "subjects": [
+    {
+     "id": "d7c54c29-a1a5-4c56-8a34-6d9df8e290bb",
+     "name": "河南专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013,
+      2012,
+      2011,
+      2010
+     ],
+     "questionCount": 900,
+     "paperCount": 17
+    }
+   ]
+  },
+  {
+   "name": "黑龙江",
+   "slug": "heilongjiang",
+   "subjects": [
+    {
+     "id": "5f61588c-7177-4df9-81f5-432edc4761c8",
+     "name": "黑龙江专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014
+     ],
+     "questionCount": 377,
+     "paperCount": 13
+    }
+   ]
+  },
+  {
+   "name": "湖南",
+   "slug": "hunan",
+   "subjects": [
+    {
+     "id": "f676ddc5-e403-46b0-b27d-394c0c5a745b",
+     "name": "湖南专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024
+     ],
+     "questionCount": 66,
+     "paperCount": 3
+    }
+   ]
+  },
+  {
+   "name": "江苏",
+   "slug": "jiangsu",
+   "subjects": [
+    {
+     "id": "4657717b-8f47-43aa-9562-886423f4543b",
+     "name": "江苏专转本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013,
+      2012,
+      2011
+     ],
+     "questionCount": 392,
+     "paperCount": 16
+    }
+   ]
+  },
+  {
+   "name": "江西",
+   "slug": "jiangxi",
+   "subjects": [
+    {
+     "id": "5419361d-d130-45ad-a0bb-f0ec73ffef5e",
+     "name": "江西专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022
+     ],
+     "questionCount": 128,
+     "paperCount": 5
+    }
+   ]
+  },
+  {
+   "name": "辽宁",
+   "slug": "liaoning",
+   "subjects": [
+    {
+     "id": "7f581144-fd92-431b-9d86-205d3dbc9cfa",
+     "name": "辽宁专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017
+     ],
+     "questionCount": 260,
+     "paperCount": 10
+    }
+   ]
+  },
+  {
+   "name": "内蒙古",
+   "slug": "neimenggu",
+   "subjects": [
+    {
+     "id": "989ac99e-edc6-4b8f-b392-54111f3a9da1",
+     "name": "内蒙古专升本 · 数学一",
+     "shortName": "数学一",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023
+     ],
+     "questionCount": 136,
+     "paperCount": 4
+    }
+   ]
+  },
+  {
+   "name": "宁夏",
+   "slug": "ningxia",
+   "subjects": [
+    {
+     "id": "04499251-28c7-4357-809a-beee38a2e40d",
+     "name": "宁夏回族自治区专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2017,
+      2016
+     ],
+     "questionCount": 278,
+     "paperCount": 10
+    }
+   ]
+  },
+  {
+   "name": "山东",
+   "slug": "shandong",
+   "subjects": [
+    {
+     "id": "4a6d8a7d-365e-4739-9237-0220b0f33a17",
+     "name": "山东专升本 · 数学一",
+     "shortName": "数学一",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013,
+      2012,
+      2011
+     ],
+     "questionCount": 364,
+     "paperCount": 16
+    },
+    {
+     "id": "655b2870-b47d-49c2-8a5f-16b8c6378c4f",
+     "name": "山东专升本 · 数学二",
+     "shortName": "数学二",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013,
+      2012,
+      2011
+     ],
+     "questionCount": 357,
+     "paperCount": 16
+    },
+    {
+     "id": "099f6024-e8c0-40fe-8031-b41496b282b6",
+     "name": "山东专升本 · 数学三",
+     "shortName": "数学三",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013,
+      2012,
+      2011
+     ],
+     "questionCount": 385,
+     "paperCount": 16
+    }
+   ]
+  },
+  {
+   "name": "山西",
+   "slug": "shanxi",
+   "subjects": [
+    {
+     "id": "fe0ecbd7-03c4-4383-93c4-b3c4390618c4",
+     "name": "山西专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021
+     ],
+     "questionCount": 114,
+     "paperCount": 6
+    }
+   ]
+  },
+  {
+   "name": "陕西",
+   "slug": "shaanxi",
+   "subjects": [
+    {
+     "id": "256de1c6-e0bd-4945-84c9-11c5972b35a4",
+     "name": "陕西专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013,
+      2012,
+      2011
+     ],
+     "questionCount": 352,
+     "paperCount": 16
+    }
+   ]
+  },
+  {
+   "name": "四川",
+   "slug": "sichuan",
+   "subjects": [
+    {
+     "id": "d596cf4f-e1d1-4de2-85af-6ba2d69e7af1",
+     "name": "四川专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024
+     ],
+     "questionCount": 66,
+     "paperCount": 3
+    }
+   ]
+  },
+  {
+   "name": "天津",
+   "slug": "tianjin",
+   "subjects": [
+    {
+     "id": "511e68cf-8f9b-487d-bd91-adac9046d06c",
+     "name": "天津专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013,
+      2012,
+      2011
+     ],
+     "questionCount": 291,
+     "paperCount": 16
+    }
+   ]
+  },
+  {
+   "name": "云南",
+   "slug": "yunnan",
+   "subjects": [
+    {
+     "id": "eafb7621-3783-4ad4-8634-f5f0c5e3bf89",
+     "name": "云南专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015
+     ],
+     "questionCount": 448,
+     "paperCount": 12
+    }
+   ]
+  },
+  {
+   "name": "浙江",
+   "slug": "zhejiang",
+   "subjects": [
+    {
+     "id": "4ac4cd44-44aa-418d-88fc-8489785ceda1",
+     "name": "浙江专升本 · 数学",
+     "shortName": "数学",
+     "years": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020,
+      2019,
+      2018,
+      2017,
+      2016,
+      2015,
+      2014,
+      2013,
+      2012
+     ],
+     "questionCount": 389,
+     "paperCount": 15
+    }
+   ]
+  }
+ ],
+ "totals": {
+  "provinces": 24,
+  "subjects": 27,
+  "papers": 309,
+  "questions": 7946,
+  "images": 140
+ }
+}
