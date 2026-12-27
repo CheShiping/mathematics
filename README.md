@@ -1,0 +1,102 @@
+# 蓝晒题库 · 专升本数学历年真题
+
+在线体验：**https://cheshiping.github.io/mathematics/**
+
+面向专升本数学备考的历年真题刷题站，采用「蓝晒图鉴」纸张质感主题（浅黄白纸底 + 普鲁士蓝墨色 + 衬线体 / 等宽体）。收录 **24 个省份 · 27 个科目 · 309 套试卷 · 7946 道真题**，并附带整理好的 309 份 Word 真题文档。纯前端静态站点，所有做题记录保存在浏览器本地。
+
+## 功能特性
+
+- **省份选择**：首页双排反向横向滚动跑马灯，点击省份进入独立的省份页
+- **考纲知识点侧边栏**：按「章（大点）→ 节 → 考点」三级组织，手风琴式一次只展开一个大点
+  - 点击章节大点：右侧题号墙整章高亮（该章全部子点的题目都高亮，其余题号淡出）
+  - 点击具体考点：跨年份关联同一考点的所有题号并高亮
+  - 每个考点带作答状态圆点（全对 / 全错 / 部分作答）与题量统计
+- **题号墙**：右侧按年份分组的题号列表；答对 / 答错的题号整格填充绿 / 红，一眼看清掌握情况
+- **题目页**：
+  - KaTeX 公式渲染，支持选择、多选、判断、填空、计算、证明等题型，配图可点击放大
+  - 答案与解析折叠展示（答案 / 解析 / 考点 / 提示 / 公式 / 动态演示）
+  - 「答对 / 答错」批改标记
+  - **错因记录弹框**：写下这道题为什么错，支持预设标签（概念不清 / 公式遗忘 / 审题失误 / 计算失误 / 思路错误 / 步骤遗漏）+ 自由书写，本地持久化，卡片内展示并可随时编辑 / 清除
+- **右侧题号栏**：同考点（或从整章筛选进入时的同章节）题号逐行排列，通过「上移 / 下移」按钮翻动，方便连续刷同类题
+- **做题轨迹**：记录每次批改，可筛选并回跳到对应题目
+- **草稿纸**：随时打开演算，内容本地保存
+- **深浅主题**：一键切换，配合 View Transitions 平滑过渡
+- **响应式布局**：移动端知识点分类收进侧边抽屉
+
+## 技术栈
+
+- [Next.js 15](https://nextjs.org/)（App Router）+ React 19 + TypeScript
+- Tailwind CSS v4 + [shadcn/ui](https://ui.shadcn.com/)（new-york 风格，按主题改造成直角无阴影）
+- KaTeX（数学公式）、lucide-react（图标）、next-themes（主题）、sonner（提示）
+- 无后端、无数据库：题库以静态 JSON + 图片随站点发布，学习记录用 `localStorage` 保存
+
+## 本地运行
+
+```bash
+npm install
+npm run dev                          # 开发模式 http://localhost:3000
+npm run build && npm run start       # 本地生产模式（Node 动态渲染）
+```
+
+## 部署到 GitHub Pages
+
+仓库已配置 GitHub Actions 工作流（`.github/workflows/deploy.yml`），推送到 `main` 分支后自动构建并发布到 GitHub Pages。
+
+静态导出由环境变量控制，不影响本地动态模式：
+
+- `GITHUB_PAGES=true`：开启 `output: "export"` 静态导出，产物输出到 `out/`
+- `NEXT_PUBLIC_BASE_PATH=/mathematics`：项目页子路径，所有站内资源（数据、配图、路由）自动补齐该前缀
+
+本地手动复现静态导出：
+
+```bash
+# Linux / macOS / Git Bash
+GITHUB_PAGES=true NEXT_PUBLIC_BASE_PATH=/mathematics npm run build
+```
+
+```powershell
+# Windows PowerShell
+$env:GITHUB_PAGES="true"; $env:NEXT_PUBLIC_BASE_PATH="/mathematics"; npm run build
+```
+
+构建时通过 `generateStaticParams` 预生成 24 个省份页与全部 7946 个题目页（加上首页共约 7970 个静态页面），再由 `actions/upload-pages-artifact` + `actions/deploy-pages` 发布。仓库的 Settings → Pages → Build and deployment 需选择 **GitHub Actions**。
+
+## 数据与目录结构
+
+```text
+mathematics/
+├─ src/
+│  ├─ app/
+│  │  ├─ page.tsx                              # 首页（Hero + 省份跑马灯）
+│  │  ├─ template.tsx                          # 页面进入动效
+│  │  └─ province/[slug]/
+│  │     ├─ page.tsx                           # 省份页服务端入口（预生成参数）
+│  │     ├─ province-client.tsx                # 省份页：侧边栏 + 题号墙
+│  │     └─ question/[qid]/
+│  │        ├─ page.tsx                        # 题目页服务端入口
+│  │        └─ question-client.tsx             # 题目页：题目卡 + 右侧题号栏
+│  ├─ components/                              # 业务组件 + shadcn/ui 组件
+│  └─ lib/                                     # 类型、数据加载、本地存储、静态参数、路径工具
+├─ public/
+│  ├─ data/catalog.json                        # 省份 / 科目目录
+│  ├─ data/subjects/<subjectId>.json           # 考纲知识点树 + 题目（含解析）
+│  └─ images/<questionId>/                     # 题目与解析配图
+├─ docx/<省份>/<年份>年<省份>专升本数学真题.docx    # 309 份 Word 真题文档
+├─ .github/workflows/deploy.yml                # GitHub Pages 自动部署
+└─ next.config.ts
+```
+
+### 本地存储键
+
+| 键 | 用途 |
+| --- | --- |
+| `zsfb-records-v1` | 每道题的答对 / 答错标记 |
+| `zsfb-trail-v1` | 做题轨迹 |
+| `zsfb-scratchpad-v1` | 草稿纸内容 |
+| `zsfb-reasons-v1` | 每道题的错因记录 |
+| `zsfb-selection-v1` | 上次选择的省份 / 科目 |
+
+## 声明
+
+- 题库、真题与解析整理自公开网络资源，版权归原出处所有，本项目仅供个人学习与交流使用，请勿用于商业用途。
+- 做题记录、错因、草稿等仅保存在当前浏览器本地，清除浏览器数据或更换设备后不会同步。

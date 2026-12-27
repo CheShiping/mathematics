@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { STORAGE_KEYS, usePersistentState } from "@/lib/storage";
+import { withBasePath } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 import { padNo, typeLabel } from "@/lib/labels";
 import type { MarkStatus, Question } from "@/lib/types";
@@ -86,7 +87,7 @@ function Figure({
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={url}
+        src={withBasePath(url)}
         alt={alt}
         loading="lazy"
         className={cn("block h-auto w-auto max-w-full object-contain transition-opacity group-hover:opacity-85", maxHeight)}
