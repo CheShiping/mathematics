@@ -1,13 +1,52 @@
 "use client";
 
-import { Check, ChevronDown, ExternalLink, Eye, EyeOff, PenLine, X } from "lucide-react";
+import { useRef, useState } from "react";
+import {
+  Check,
+  ChevronDown,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  NotebookPen,
+  PenLine,
+  Trash2,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
 import { MathText } from "@/components/math-text";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { STORAGE_KEYS, usePersistentState } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import { padNo, typeLabel } from "@/lib/labels";
 import type { MarkStatus, Question } from "@/lib/types";
+
+interface WrongReason {
+  text: string;
+  updatedAt: number;
+}
+
+const PRESET_REASONS = ["概念不清", "公式遗忘", "审题失误", "计算失误", "思路错误", "步骤遗漏"];
+
+function formatReasonTime(ts: number): string {
+  const d = new Date(ts);
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mi = String(d.getMinutes()).padStart(2, "0");
+  return `${d.getFullYear()}-${mm}-${dd} ${hh}:${mi}`;
+}
 
 export function formatAnswer(q: Question): string {
   if (q.answer == null || q.answer === "") return "暂无答案";
@@ -93,7 +132,52 @@ export function QuestionCard({
     Boolean(q.analysis.formula) ||
     q.images.analysis.length > 0;
 
+  const [reasons, setReasons] = usePersistentState<Record<string, WrongReason>>(
+    STORAGE_KEYS.reasons,
+    {}
+  );
+  const reason = reasons[q.id];
+  const [reasonOpen, setReasonOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const openReason = () => {
+    setDraft(reason?.text ?? "");
+    setReasonOpen(true);
+  };
+
+  const toggleTag = (tag: string) => {
+    setDraft((prev) => {
+      const parts = prev
+        .split("；")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const next = parts.includes(tag) ? parts.filter((p) => p !== tag) : [...parts, tag];
+      return next.join("；");
+    });
+  };
+
+  const saveReason = () => {
+    const text = draft.trim();
+    if (!text) return;
+    setReasons((prev) => ({ ...prev, [q.id]: { text, updatedAt: Date.now() } }));
+    setReasonOpen(false);
+    toast.success("错因已保存");
+  };
+
+  const clearReason = () => {
+    setReasons((prev) => {
+      const next = { ...prev };
+      delete next[q.id];
+      return next;
+    });
+    setDraft("");
+    setReasonOpen(false);
+    toast("已清除错因记录");
+  };
+
   return (
+    <>
     <article
       id={`q-${q.id}`}
       onClick={onActivate}
@@ -343,6 +427,39 @@ export function QuestionCard({
         </CollapsibleContent>
       </Collapsible>
 
+      {reason ? (
+        <div className="border-t border-border px-4 py-3 sm:px-5">
+          <div className="border-l-2 border-wrong bg-wrong/8 py-2 pl-3 pr-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-wrong">
+                  Why Wrong · 错因记录
+                </span>
+                <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+                  {formatReasonTime(reason.updatedAt)}
+                </span>
+              </div>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openReason();
+                }}
+                className="h-auto shrink-0 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-primary"
+              >
+                <NotebookPen className="size-3" />
+                编辑
+              </Button>
+            </div>
+            <p className="mt-1 whitespace-pre-wrap break-words font-serif text-[14px] leading-[1.75] text-foreground">
+              {reason.text}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5 sm:px-5">
         <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
           Mark · 批改
@@ -389,6 +506,25 @@ export function QuestionCard({
           <Button
             type="button"
             size="xs"
+            variant="outline"
+            onClick={(e) => {
+              e.stopPropagation();
+              openReason();
+            }}
+            aria-label="记录错因"
+            className={cn(
+              "rounded-none transition-transform duration-150 ease-out active:scale-95",
+              reason
+                ? "border-wrong/60 bg-wrong/10 text-wrong hover:border-wrong hover:bg-wrong/15 hover:text-wrong"
+                : "border-border bg-transparent hover:border-primary hover:bg-secondary hover:text-secondary-foreground"
+            )}
+          >
+            <NotebookPen className="size-3.5" />
+            {reason ? "已记错因" : "错因"}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
             variant="ghost"
             onClick={(e) => {
               e.stopPropagation();
@@ -402,5 +538,108 @@ export function QuestionCard({
         </div>
       </footer>
     </article>
+
+    <Dialog open={reasonOpen} onOpenChange={setReasonOpen}>
+      <DialogContent
+        className="gap-4 rounded-none border-border bg-card sm:max-w-lg"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          textareaRef.current?.focus();
+          textareaRef.current?.setSelectionRange(draft.length, draft.length);
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle className="font-serif text-[19px] text-primary">记录错因</DialogTitle>
+          <DialogDescription className="font-mono text-[11px] leading-relaxed text-muted-foreground">
+            {q.year} 年 · 第 {padNo(q.no)} 题 · 写下这道题为什么错，复习时回看。仅保存在本机浏览器。
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap gap-1.5">
+            {PRESET_REASONS.map((tag) => {
+              const picked = draft
+                .split("；")
+                .map((s) => s.trim())
+                .includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleTag(tag)}
+                  aria-pressed={picked}
+                  className={cn(
+                    "border px-2 py-1 font-serif text-[12px] leading-none transition-colors",
+                    picked
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border text-muted-foreground hover:border-primary hover:bg-secondary hover:text-secondary-foreground"
+                  )}
+                >
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+          <Textarea
+            ref={textareaRef}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            maxLength={400}
+            rows={5}
+            placeholder="例如：忘了验证洛必达法则的使用条件 / 分部积分符号写反 / 漏了定义域 x>0 …"
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                e.preventDefault();
+                saveReason();
+              }
+            }}
+            className="min-h-[128px] rounded-none border-border bg-paper-2 font-serif text-[14px] leading-relaxed shadow-none"
+          />
+          <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground">
+            <span>Ctrl / ⌘ + Enter 保存</span>
+            <span className="tabular-nums">{draft.length} / 400</span>
+          </div>
+        </div>
+
+        <DialogFooter className="gap-2 sm:justify-between">
+          <div>
+            {reason ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={clearReason}
+                className="rounded-none text-wrong hover:bg-wrong/10 hover:text-wrong"
+              >
+                <Trash2 className="size-3.5" />
+                清除错因
+              </Button>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2">
+            <DialogClose asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-none border-border bg-transparent hover:bg-secondary"
+              >
+                取消
+              </Button>
+            </DialogClose>
+            <Button
+              type="button"
+              size="sm"
+              onClick={saveReason}
+              disabled={!draft.trim()}
+              className="rounded-none transition-transform duration-150 ease-out active:scale-95"
+            >
+              保存错因
+            </Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }

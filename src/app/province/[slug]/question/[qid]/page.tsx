@@ -27,6 +27,7 @@ function QuestionPageInner() {
   const router = useRouter();
   const querySubject = searchParams.get("subject") ?? "";
   const queryPoint = searchParams.get("point") ?? "";
+  const queryChapter = searchParams.get("chapter") ?? "";
 
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -118,11 +119,30 @@ function QuestionPageInner() {
     return map;
   }, [subject]);
 
+  const chapterInfo = useMemo(() => {
+    const map = new Map<string, { label: string; pointIds: Set<string> }>();
+    subject?.tree.forEach((ch) => {
+      const pointIds = new Set<string>();
+      ch.sections.forEach((sec) => sec.points.forEach((pt) => pointIds.add(pt.id)));
+      map.set(ch.id, { label: ch.label, pointIds });
+    });
+    return map;
+  }, [subject]);
+
   const questionPoints = question?.points ?? [];
   const queryPointValid =
     queryPoint && questionPoints.includes(queryPoint) ? queryPoint : null;
-  const activePointId = queryPointValid ?? questionPoints[0] ?? null;
-  const activePointLabel = activePointId ? pointLabels.get(activePointId) ?? "" : "";
+  // 从题号墙点进来时可能带着整章筛选（&chapter=...）
+  const queryChapterValid =
+    !queryPointValid && queryChapter && chapterInfo.has(queryChapter) ? queryChapter : null;
+  const chapterMode = queryChapterValid !== null;
+  const activeChapter = queryChapterValid ? chapterInfo.get(queryChapterValid) ?? null : null;
+  const activePointId = chapterMode ? null : queryPointValid ?? questionPoints[0] ?? null;
+  const activePointLabel = chapterMode
+    ? activeChapter?.label ?? ""
+    : activePointId
+      ? pointLabels.get(activePointId) ?? ""
+      : "";
 
   const pointOptions = useMemo(
     () =>
@@ -134,11 +154,17 @@ function QuestionPageInner() {
   );
 
   const railItems: RailItem[] = useMemo(() => {
-    if (!subject || !activePointId) return [];
+    if (!subject) return [];
+    if (activeChapter) {
+      return subject.questions
+        .filter((x) => x.points.some((pid) => activeChapter.pointIds.has(pid)))
+        .map((x) => ({ id: x.id, year: x.year, no: x.no, status: records[x.id] }));
+    }
+    if (!activePointId) return [];
     return subject.questions
       .filter((x) => x.points.includes(activePointId))
       .map((x) => ({ id: x.id, year: x.year, no: x.no, status: records[x.id] }));
-  }, [subject, activePointId, records]);
+  }, [subject, activePointId, activeChapter, records]);
 
   const yearQuestions = useMemo(
     () => (subject && question ? subject.questions.filter((x) => x.year === question.year) : []),
@@ -146,8 +172,16 @@ function QuestionPageInner() {
   );
 
   const backHref = `/province/${slug}?subject=${subjectId}${
-    queryPointValid ? `&point=${queryPointValid}` : ""
+    queryChapterValid
+      ? `&chapter=${queryChapterValid}`
+      : queryPointValid
+        ? `&point=${queryPointValid}`
+        : ""
   }`;
+
+  const railQuery = queryChapterValid
+    ? `?subject=${subjectId}&chapter=${queryChapterValid}`
+    : `?subject=${subjectId}${activePointId ? `&point=${activePointId}` : ""}`;
 
   const switchPoint = (pid: string) => {
     if (!qid || !subjectId) return;
@@ -304,7 +338,7 @@ function QuestionPageInner() {
                 </Link>
               </Button>
               <span className="font-mono text-[10px] text-muted-foreground">
-                右侧同考点题号使用「上移 / 下移」按钮翻动
+                右侧{chapterMode ? "同章节" : "同考点"}题号使用「上移 / 下移」按钮翻动
               </span>
             </div>
           </div>
@@ -314,8 +348,10 @@ function QuestionPageInner() {
               items={railItems}
               currentId={question.id}
               baseHref={`/province/${slug}/question`}
-              query={`?subject=${subjectId}${activePointId ? `&point=${activePointId}` : ""}`}
+              query={railQuery}
               pointLabel={activePointLabel}
+              eyebrow={chapterMode ? "Same Chapter · 同章节" : undefined}
+              title={chapterMode ? "同章节题号" : undefined}
               pointOptions={pointOptions}
               activePointId={activePointId}
               onSelectPoint={switchPoint}

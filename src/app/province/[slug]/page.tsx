@@ -41,6 +41,7 @@ function ProvincePageInner() {
   const router = useRouter();
   const querySubject = searchParams.get("subject") ?? "";
   const queryPoint = searchParams.get("point") ?? "";
+  const queryChapter = searchParams.get("chapter") ?? "";
 
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -118,19 +119,53 @@ function ProvincePageInner() {
     return map;
   }, [activeSubject]);
 
+  const chapterMeta = useMemo(() => {
+    const map = new Map<string, { label: string; pointIds: Set<string> }>();
+    activeSubject?.tree.forEach((ch) => {
+      const pointIds = new Set<string>();
+      ch.sections.forEach((sec) => sec.points.forEach((pt) => pointIds.add(pt.id)));
+      map.set(ch.id, { label: ch.label, pointIds });
+    });
+    return map;
+  }, [activeSubject]);
+
   const selectedPointId =
     queryPoint && pointLabels.has(queryPoint) ? queryPoint : null;
+  const selectedChapterId =
+    !selectedPointId && queryChapter && chapterMeta.has(queryChapter)
+      ? queryChapter
+      : null;
+  const selectedChapterLabel = selectedChapterId
+    ? chapterMeta.get(selectedChapterId)?.label ?? ""
+    : "";
 
-  const setQuery = (nextSubject: string, nextPoint: string | null) => {
+  // 选中章节时，该章下所有子点都参与高亮
+  const matchPointIds = useMemo<Set<string> | null>(() => {
+    if (selectedPointId) return new Set([selectedPointId]);
+    if (selectedChapterId) return chapterMeta.get(selectedChapterId)?.pointIds ?? null;
+    return null;
+  }, [selectedPointId, selectedChapterId, chapterMeta]);
+
+  const setQuery = (
+    nextSubject: string,
+    nextPoint: string | null,
+    nextChapter: string | null = null
+  ) => {
     const qs = new URLSearchParams();
     qs.set("subject", nextSubject);
     if (nextPoint) qs.set("point", nextPoint);
+    if (nextChapter) qs.set("chapter", nextChapter);
     router.replace(`/province/${slug}?${qs.toString()}`, { scroll: false });
   };
 
   const handleSelectPoint = (id: string | null) => {
     setMobileTreeOpen(false);
-    setQuery(subjectId, id);
+    setQuery(subjectId, id, null);
+  };
+
+  const handleSelectChapter = (id: string | null) => {
+    setMobileTreeOpen(false);
+    setQuery(subjectId, null, id && chapterMeta.has(id) ? id : null);
   };
 
   const handleSubjectChange = (id: string) => {
@@ -178,19 +213,19 @@ function ProvincePageInner() {
     return map;
   }, [activeSubject]);
 
-  const pointStats = useMemo(() => {
-    if (!selectedPointId) return null;
+  const filterStats = useMemo(() => {
+    if (!matchPointIds) return null;
     let total = 0;
     let years = 0;
     questionsByYear.forEach((qs) => {
-      const n = qs.filter((q) => q.points.includes(selectedPointId)).length;
+      const n = qs.filter((q) => q.points.some((pid) => matchPointIds.has(pid))).length;
       if (n > 0) {
         total += n;
         years += 1;
       }
     });
     return { total, years };
-  }, [selectedPointId, questionsByYear]);
+  }, [matchPointIds, questionsByYear]);
 
   const handleMark = (q: { id: string; no: string; year: number; type: string }, status: MarkStatus) => {
     if (!province || !activeSubject) return;
@@ -227,7 +262,9 @@ function ProvincePageInner() {
     subject: activeSubject,
     year: null,
     selectedPointId,
+    selectedChapterId,
     onSelectPoint: handleSelectPoint,
+    onSelectChapter: handleSelectChapter,
     activePointIds: new Set<string>(),
     pointCounts,
     pointStatus,
@@ -353,8 +390,8 @@ function ProvincePageInner() {
           ) : null}
 
           <p className="mt-4 border-t border-border/70 pt-3 font-mono text-[10px] leading-relaxed text-muted-foreground">
-            左侧按考纲选择知识点（同一知识点跨年份关联）；右侧显示历年题号，所选考点对应题号高亮；点击题号进入题目。
-            题号右上角圆点：答对 / 答错。
+            左侧按考纲选择：点击章节标题（大点）整章题号高亮，点击具体考点跨年份按考点高亮；右侧显示历年题号，点击题号进入题目。
+            答对 / 答错的题号整格显示绿 / 红。
           </p>
         </section>
 
@@ -371,12 +408,13 @@ function ProvincePageInner() {
                 <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
                   Filter · 知识点筛选
                 </span>
-                {selectedPointId ? (
+                {selectedPointId || selectedChapterId ? (
                   <Badge
                     variant="secondary"
                     className="gap-1 rounded-none px-2 py-0.5 font-serif text-[12px] font-normal"
                   >
-                    当前考点：{selectedPointLabel}
+                    {selectedPointId ? "当前考点" : "当前章节"}：
+                    {selectedPointId ? selectedPointLabel : selectedChapterLabel}
                     <button
                       type="button"
                       onClick={() => handleSelectPoint(null)}
@@ -391,8 +429,8 @@ function ProvincePageInner() {
                 )}
               </div>
               <span className="font-mono text-[11px] text-muted-foreground">
-                {selectedPointId && pointStats
-                  ? `该考点共 ${pointStats.total} 题 · 分布 ${pointStats.years} 个年份`
+                {filterStats
+                  ? `该${selectedPointId ? "考点" : "章节"}共 ${filterStats.total} 题 · 分布 ${filterStats.years} 个年份`
                   : `共 ${allQuestions.length} 题 · ${activeSubject?.years.length ?? 0} 个年份`}
               </span>
             </div>
@@ -436,8 +474,8 @@ function ProvincePageInner() {
               <div className="space-y-3">
                 {(activeSubject.years ?? []).map((y) => {
                   const qs = questionsByYear.get(y) ?? [];
-                  const matchCount = selectedPointId
-                    ? qs.filter((q) => q.points.includes(selectedPointId)).length
+                  const matchCount = matchPointIds
+                    ? qs.filter((q) => q.points.some((pid) => matchPointIds.has(pid))).length
                     : null;
                   return (
                     <section key={y} className="border border-border bg-card">
@@ -448,7 +486,9 @@ function ProvincePageInner() {
                           </span>
                           <span className="font-mono text-[11px] text-muted-foreground">
                             {qs.length} 题
-                            {selectedPointId ? ` · 该考点 ${matchCount} 题` : ""}
+                            {matchPointIds
+                              ? ` · 该${selectedPointId ? "考点" : "章节"} ${matchCount} 题`
+                              : ""}
                           </span>
                         </div>
                         <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
@@ -457,13 +497,17 @@ function ProvincePageInner() {
                       </header>
                       <div className="flex flex-wrap gap-1.5 px-4 py-3">
                         {qs.map((q) => {
-                          const matched = selectedPointId
-                            ? q.points.includes(selectedPointId)
+                          const matched = matchPointIds
+                            ? q.points.some((pid) => matchPointIds.has(pid))
                             : false;
-                          const dimmed = Boolean(selectedPointId) && !matched;
+                          const dimmed = Boolean(matchPointIds) && !matched;
                           const st = records[q.id];
                           const href = `/province/${slug}/question/${q.id}?subject=${subjectId}${
-                            selectedPointId ? `&point=${selectedPointId}` : ""
+                            selectedPointId
+                              ? `&point=${selectedPointId}`
+                              : selectedChapterId
+                                ? `&chapter=${selectedChapterId}`
+                                : ""
                           }`;
                           return (
                             <Link
@@ -471,24 +515,21 @@ function ProvincePageInner() {
                               href={href}
                               title={`${y} 年第 ${q.no} 题${st ? (st === "correct" ? " · 答对" : " · 答错") : ""}`}
                               className={cn(
-                                "relative flex h-10 min-w-10 items-center justify-center border px-2 font-mono text-[13px] tabular-nums no-underline transition-colors",
-                                matched
-                                  ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
-                                  : dimmed
-                                    ? "border-border text-muted-foreground/45 hover:border-primary hover:text-primary"
-                                    : "border-border text-foreground/85 hover:border-primary hover:bg-secondary hover:text-secondary-foreground"
+                                "flex h-10 min-w-10 items-center justify-center border px-2 font-mono text-[13px] tabular-nums no-underline transition-colors",
+                                st === "correct"
+                                  ? "border-correct bg-correct text-background hover:bg-correct/90"
+                                  : st === "wrong"
+                                    ? "border-wrong bg-wrong text-background hover:bg-wrong/90"
+                                    : matched
+                                      ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
+                                      : dimmed
+                                        ? "border-border text-muted-foreground/45 hover:border-primary hover:text-primary"
+                                        : "border-border text-foreground/85 hover:border-primary hover:bg-secondary hover:text-secondary-foreground",
+                                st && dimmed && "opacity-45 hover:opacity-100",
+                                st && matched && "ring-2 ring-primary ring-inset"
                               )}
                             >
                               {padNo(q.no)}
-                              {st ? (
-                                <span
-                                  className={cn(
-                                    "absolute right-0.5 top-0.5 size-1.5 rounded-full border border-card",
-                                    st === "correct" ? "bg-correct" : "bg-wrong"
-                                  )}
-                                  aria-hidden="true"
-                                />
-                              ) : null}
                             </Link>
                           );
                         })}

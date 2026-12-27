@@ -13,7 +13,9 @@ interface KnowledgeSidebarProps {
   subject: SubjectData | null;
   year: number | null;
   selectedPointId: string | null;
+  selectedChapterId?: string | null;
   onSelectPoint: (id: string | null) => void;
+  onSelectChapter?: (id: string | null) => void;
   activePointIds: Set<string>;
   pointCounts: Map<string, number>;
   pointStatus: Map<string, PointStatus>;
@@ -25,17 +27,20 @@ export function KnowledgeSidebar({
   subject,
   year,
   selectedPointId,
+  selectedChapterId = null,
   onSelectPoint,
+  onSelectChapter,
   activePointIds,
   pointCounts,
   pointStatus,
   yearQuestionCount,
   className,
 }: KnowledgeSidebarProps) {
-  const [openChapters, setOpenChapters] = useState<Set<string>>(new Set());
+  // 手风琴：同时只展开一个章节（大点）
+  const [openChapterId, setOpenChapterId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (subject) setOpenChapters(new Set(subject.tree.map((c) => c.id)));
+    if (subject) setOpenChapterId(subject.tree[0]?.id ?? null);
   }, [subject]);
 
   const pointToChapter = useMemo(() => {
@@ -48,27 +53,15 @@ export function KnowledgeSidebar({
     return map;
   }, [subject]);
 
-  // 选中的考点若在折叠章节中，自动展开
+  // 选中的考点或章节若不在当前展开章节中，自动展开它（并收起其它章节）
   useEffect(() => {
-    if (!selectedPointId) return;
-    const chId = pointToChapter.get(selectedPointId);
-    if (!chId) return;
-    setOpenChapters((prev) => {
-      if (prev.has(chId)) return prev;
-      const next = new Set(prev);
-      next.add(chId);
-      return next;
-    });
-  }, [selectedPointId, pointToChapter]);
-
-  const toggleChapter = (id: string, open: boolean) => {
-    setOpenChapters((prev) => {
-      const next = new Set(prev);
-      if (open) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  };
+    if (selectedPointId) {
+      const chId = pointToChapter.get(selectedPointId);
+      if (chId) setOpenChapterId(chId);
+      return;
+    }
+    if (selectedChapterId) setOpenChapterId(selectedChapterId);
+  }, [selectedPointId, selectedChapterId, pointToChapter]);
 
   return (
     <div className={cn("flex h-full min-h-0 flex-col", className)}>
@@ -87,10 +80,10 @@ export function KnowledgeSidebar({
         <button
           type="button"
           onClick={() => onSelectPoint(null)}
-          aria-pressed={selectedPointId === null}
+          aria-pressed={selectedPointId === null && !selectedChapterId}
           className={cn(
             "flex w-full items-center justify-between gap-2 border px-3 py-2 text-left text-sm transition-colors",
-            selectedPointId === null
+            selectedPointId === null && !selectedChapterId
               ? "border-primary bg-secondary text-secondary-foreground"
               : "border-border hover:bg-secondary/60"
           )}
@@ -98,7 +91,7 @@ export function KnowledgeSidebar({
           <span className="flex items-center gap-2">
             <ListFilter className="size-3.5" />
             全部考点
-            {selectedPointId === null ? (
+            {selectedPointId === null && !selectedChapterId ? (
               <span className="font-mono text-[10px] text-primary">· 当前</span>
             ) : null}
           </span>
@@ -110,18 +103,30 @@ export function KnowledgeSidebar({
         {subject ? (
           <div className="pr-2">
             {subject.tree.map((ch) => {
-              const open = openChapters.has(ch.id);
+              const open = openChapterId === ch.id;
+              const chapterSelected = selectedChapterId === ch.id;
               return (
                 <Collapsible
                   key={ch.id}
                   open={open}
-                  onOpenChange={(v) => toggleChapter(ch.id, v)}
+                  onOpenChange={(v) => {
+                    setOpenChapterId(v ? ch.id : null);
+                    if (v) {
+                      // 展开大点即整章筛选：右侧高亮本章所有子点的题号
+                      onSelectChapter?.(ch.id);
+                    } else if (chapterSelected) {
+                      onSelectChapter?.(null);
+                    }
+                  }}
                   className="border-b border-border/60 last:border-b-0"
                 >
                   <CollapsibleTrigger asChild>
                     <button
                       type="button"
-                      className="flex w-full items-center justify-between gap-2 py-2.5 text-left font-serif text-[14px] font-semibold leading-snug hover:text-primary"
+                      className={cn(
+                        "flex w-full items-center justify-between gap-2 px-1.5 py-2.5 text-left font-serif text-[14px] font-semibold leading-snug transition-colors hover:text-primary",
+                        chapterSelected && "bg-secondary/60 text-primary"
+                      )}
                     >
                       <span className="flex min-w-0 items-center gap-1.5">
                         {open ? (
@@ -130,6 +135,11 @@ export function KnowledgeSidebar({
                           <ChevronRight className="size-3.5 shrink-0" />
                         )}
                         <span className="min-w-0">{ch.label}</span>
+                        {chapterSelected ? (
+                          <span className="shrink-0 font-mono text-[10px] font-normal text-primary">
+                            · 当前
+                          </span>
+                        ) : null}
                       </span>
                       <span className="shrink-0 font-mono text-[10px] font-normal text-muted-foreground">
                         {String(ch.index).padStart(2, "0")}
@@ -222,6 +232,7 @@ export function KnowledgeSidebar({
       <div className="border-t border-border px-4 py-2.5 font-mono text-[10px] leading-relaxed text-muted-foreground">
         <span className="text-foreground/70">当前行</span>：浅青底 + 左蓝线 ·
         <span className="text-foreground/70"> ◆ 本题</span>：当前题目涉及考点 ·
+        点击章节标题：整章高亮 ·
         圆点：答对 / 答错 / 部分作答
       </div>
     </div>

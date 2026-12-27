@@ -23,6 +23,8 @@ interface QuestionRailProps {
   baseHref: string;
   query: string;
   pointLabel: string;
+  eyebrow?: string;
+  title?: string;
   pointOptions?: Array<{ id: string; label: string }>;
   activePointId?: string | null;
   onSelectPoint?: (id: string) => void;
@@ -34,6 +36,8 @@ export function QuestionRail({
   baseHref,
   query,
   pointLabel,
+  eyebrow = "Same Point · 同考点",
+  title = "同考点题号",
   pointOptions = [],
   activePointId,
   onSelectPoint,
@@ -89,9 +93,9 @@ export function QuestionRail({
     <div className="flex flex-col border border-border bg-card">
       <div className="border-b border-border px-4 py-3">
         <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-          Same Point · 同考点
+          {eyebrow}
         </p>
-        <h3 className="mt-1 font-serif text-[16px] leading-snug">同考点题号</h3>
+        <h3 className="mt-1 font-serif text-[16px] leading-snug">{title}</h3>
         {pointLabel ? (
           <p className="mt-1.5 text-[12px] leading-snug text-muted-foreground">{pointLabel}</p>
         ) : null}
@@ -128,6 +132,7 @@ export function QuestionRail({
       >
         {visible.map((it) => {
           const current = it.id === currentId;
+          const st = it.status;
           return (
             <Link
               key={it.id}
@@ -135,19 +140,29 @@ export function QuestionRail({
               aria-current={current ? "page" : undefined}
               className={cn(
                 "flex items-center justify-between gap-2 border-l-2 px-3 py-2.5 no-underline transition-colors",
-                current
-                  ? "border-primary bg-secondary text-secondary-foreground"
-                  : "border-transparent hover:bg-secondary/50"
+                st === "correct"
+                  ? "border-correct bg-correct text-background hover:bg-correct/90"
+                  : st === "wrong"
+                    ? "border-wrong bg-wrong text-background hover:bg-wrong/90"
+                    : current
+                      ? "border-primary bg-secondary text-secondary-foreground"
+                      : "border-transparent hover:bg-secondary/50",
+                st && current && "border-l-background"
               )}
             >
               <span className="flex items-baseline gap-2">
-                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                <span
+                  className={cn(
+                    "font-mono text-[11px] tabular-nums",
+                    st ? "text-background/75" : "text-muted-foreground"
+                  )}
+                >
                   {it.year}
                 </span>
                 <span
                   className={cn(
                     "font-mono text-[13px] tabular-nums",
-                    current ? "text-primary" : "text-foreground/85"
+                    st ? "text-background" : current ? "text-primary" : "text-foreground/85"
                   )}
                 >
                   第 {padNo(it.no)} 题
@@ -155,16 +170,14 @@ export function QuestionRail({
               </span>
               <span className="flex items-center gap-1.5">
                 {current ? (
-                  <span className="font-mono text-[10px] text-primary">当前</span>
-                ) : null}
-                {it.status ? (
                   <span
                     className={cn(
-                      "size-1.5 rounded-full",
-                      it.status === "correct" ? "bg-correct" : "bg-wrong"
+                      "font-mono text-[10px]",
+                      st ? "text-background/85" : "text-primary"
                     )}
-                    aria-hidden="true"
-                  />
+                  >
+                    当前
+                  </span>
                 ) : null}
               </span>
             </Link>
