@@ -9,6 +9,7 @@ export const STORAGE_KEYS = {
   scratchpad: "zsfb-scratchpad-v1",
   selection: "zsfb-selection-v1",
   reasons: "zsfb-reasons-v1",
+  answers: "zsfb-answers-v1",
 } as const;
 
 export function readStorage<T>(key: string, fallback: T): T {

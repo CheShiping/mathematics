@@ -222,6 +222,26 @@ function QuestionPageInner() {
     );
   };
 
+  // 选项选择后的自动判分：同步写入答题记录 / 做题轨迹（不做手动标记的「再点取消」切换）
+  const gradeQuestion = (q: Question, status: MarkStatus) => {
+    if (!province || !subject) return;
+    if (records[q.id] === status) return;
+    setRecords((prevRec) => ({ ...prevRec, [q.id]: status }));
+    const rec: TrailRecord = {
+      id: `${q.id}-${Date.now()}`,
+      ts: Date.now(),
+      subjectId: subject.id,
+      province: province.name,
+      subjectName: subject.shortName,
+      year: q.year,
+      questionId: q.id,
+      no: q.no,
+      type: q.type,
+      status,
+    };
+    setTrail((prevTrail) => [rec, ...prevTrail.filter((t) => t.questionId !== q.id)].slice(0, 300));
+  };
+
   // ---------- loading / not found ----------
   if (catalogLoading || loading) {
     return (
@@ -319,6 +339,7 @@ function QuestionPageInner() {
                 active={false}
                 onToggleReveal={() => setRevealed((v) => !v)}
                 onMark={(s) => markQuestion(question, s)}
+                onGrade={(s) => gradeQuestion(question, s)}
                 onActivate={() => {}}
                 onSelectPoint={(pid) => switchPoint(pid)}
                 onOpenScratchpad={() => setScratchOpen(true)}

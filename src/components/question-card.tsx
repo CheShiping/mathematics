@@ -63,6 +63,45 @@ export function formatAnswer(q: Question): string {
   return s;
 }
 
+/** 解析选择题 / 多选题 / 判断题的正确答案选项下标（无法解析时返回空数组） */
+function getCorrectIndexes(q: Question): number[] {
+  if (q.options.length === 0 || q.answer == null) return [];
+  const raw = String(q.answer).trim();
+  if (!raw) return [];
+  if (q.type === "judgment") {
+    const idx = q.options.findIndex((o) => o.trim() === raw);
+    return idx >= 0 ? [idx] : [];
+  }
+  if (q.type === "multiple" || raw.startsWith("[")) {
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        const idxs = arr
+          .map((x) => {
+            const s = String(x).trim().toUpperCase();
+            return s.length === 1 ? s.charCodeAt(0) - 65 : -1;
+          })
+          .filter((i) => i >= 0 && i < q.options.length);
+        return [...new Set(idxs)].sort((a, b) => a - b);
+      }
+    } catch {
+      // fall through
+    }
+  }
+  if (q.type === "choice") {
+    const letters = raw.toUpperCase();
+    if (/^[A-F]+$/.test(letters)) {
+      const idxs = [...new Set(letters.split("").map((c) => c.charCodeAt(0) - 65))].filter(
+        (i) => i < q.options.length
+      );
+      return idxs.sort((a, b) => a - b);
+    }
+  }
+  return [];
+}
+
+type OptionState = "correct" | "wrong" | "picked" | "idle";
+
 function Figure({
   url,
   alt,
@@ -104,6 +143,7 @@ interface QuestionCardProps {
   active: boolean;
   onToggleReveal: () => void;
   onMark: (status: MarkStatus) => void;
+  onGrade?: (status: MarkStatus) => void;
   onActivate: () => void;
   onSelectPoint: (id: string) => void;
   onOpenScratchpad: () => void;
@@ -118,6 +158,7 @@ export function QuestionCard({
   active,
   onToggleReveal,
   onMark,
+  onGrade,
   onActivate,
   onSelectPoint,
   onOpenScratchpad,
@@ -132,6 +173,90 @@ export function QuestionCard({
     Boolean(q.analysis.tip) ||
     Boolean(q.analysis.formula) ||
     q.images.analysis.length > 0;
+
+  // 选择题作答：选中即自动判分（解析仍需手动展开）
+  const [answers, setAnswers] = usePersistentState<Record<string, number[]>>(
+    STORAGE_KEYS.answers,
+    {}
+  );
+  const picked = answers[q.id] ?? [];
+  const correctIndexes = getCorrectIndexes(q);
+  const isMultiple = q.type === "multiple";
+  const interactive = correctIndexes.length > 0;
+  const graded =
+    interactive &&
+    picked.length > 0 &&
+    (!isMultiple || picked.length >= correctIndexes.length);
+  const isCorrect =
+    graded &&
+    picked.length === correctIndexes.length &&
+    picked.every((i) => correctIndexes.includes(i));
+
+  const choose = (i: number) => {
+    if (!interactive || graded) return;
+    const next = isMultiple
+      ? picked.includes(i)
+        ? picked.filter((x) => x !== i)
+        : [...picked, i].sort((a, b) => a - b)
+      : [i];
+    setAnswers((prev) => ({ ...prev, [q.id]: next }));
+    const nextGraded =
+      next.length > 0 && (!isMultiple || next.length >= correctIndexes.length);
+    if (nextGraded) {
+      const ok =
+        next.length === correctIndexes.length && next.every((x) => correctIndexes.includes(x));
+      onGrade?.(ok ? "correct" : "wrong");
+    }
+  };
+
+  const redo = () => {
+    setAnswers((prev) => {
+      const next = { ...prev };
+      delete next[q.id];
+      return next;
+    });
+  };
+
+  const optionState = (i: number): OptionState => {
+    if (!graded) return picked.includes(i) ? "picked" : "idle";
+    if (correctIndexes.includes(i)) return "correct";
+    if (picked.includes(i)) return "wrong";
+    return "idle";
+  };
+
+  const optionRowClass = (state: OptionState) =>
+    cn(
+      "border transition-colors",
+      state === "correct"
+        ? "border-correct bg-correct/15"
+        : state === "wrong"
+          ? "border-wrong bg-wrong/15"
+          : state === "picked"
+            ? "border-primary bg-secondary text-secondary-foreground"
+            : graded
+              ? "border-border"
+              : "border-border hover:border-primary hover:bg-secondary/50"
+    );
+
+  const optionBadgeClass = (state: OptionState) =>
+    cn(
+      "flex size-5 shrink-0 items-center justify-center border font-mono text-[12px] leading-none",
+      state === "correct"
+        ? "border-correct bg-correct text-background"
+        : state === "wrong"
+          ? "border-wrong bg-wrong text-background"
+          : state === "picked"
+            ? "border-primary bg-primary text-primary-foreground"
+            : "border-border bg-transparent text-primary"
+    );
+
+  const revealLabel = interactive
+    ? revealed
+      ? "收起解析"
+      : "显示解析"
+    : revealed
+      ? "收起答案"
+      : "显示答案";
 
   const [reasons, setReasons] = usePersistentState<Record<string, WrongReason>>(
     STORAGE_KEYS.reasons,
@@ -240,7 +365,7 @@ export function QuestionCard({
             className="rounded-none border-border bg-transparent hover:bg-secondary"
           >
             {revealed ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-            {revealed ? "收起答案" : "显示答案"}
+            {revealLabel}
           </Button>
         </div>
       </header>
@@ -261,7 +386,39 @@ export function QuestionCard({
           </div>
         ) : null}
 
-        {isJudgment ? (
+        {isJudgment && interactive ? (
+          <div className="mt-3 flex flex-wrap gap-2 text-[15px]">
+            {q.options.map((opt, i) => {
+              const state = optionState(i);
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    choose(i);
+                  }}
+                  disabled={graded}
+                  aria-pressed={picked.includes(i)}
+                  className={cn(
+                    "inline-flex items-center gap-2 px-3 py-1.5 text-left disabled:cursor-default",
+                    optionRowClass(state)
+                  )}
+                >
+                  <span className={optionBadgeClass(state)}>
+                    {String.fromCharCode(65 + i)}
+                  </span>
+                  <MathText inline text={opt} />
+                  {state === "correct" ? (
+                    <Check className="size-3.5 text-correct" />
+                  ) : state === "wrong" ? (
+                    <X className="size-3.5 text-wrong" />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        ) : isJudgment ? (
           <div className="mt-3 flex flex-wrap gap-x-8 gap-y-1 text-[15px]">
             {q.options.map((opt, i) => (
               <span key={i} className="inline-flex items-baseline gap-1.5">
@@ -275,19 +432,41 @@ export function QuestionCard({
         ) : null}
 
         {!isJudgment && q.options.length > 0 ? (
-          <ul className="mt-3 space-y-1.5">
-            {q.options.map((opt, i) => {
-              const oi = String(i);
-              const oImgs = q.optionImages[oi] ?? [];
-              return (
-                <li key={i} className="flex items-start gap-2 text-[15px] leading-[1.8]">
-                  <span className="mt-[3px] shrink-0 font-mono text-[13px] text-primary">
-                    {String.fromCharCode(65 + i)}.
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <MathText inline text={opt} />
+          interactive ? (
+            <ul className="mt-3 space-y-1.5">
+              {q.options.map((opt, i) => {
+                const oi = String(i);
+                const oImgs = q.optionImages[oi] ?? [];
+                const state = optionState(i);
+                return (
+                  <li key={i}>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        choose(i);
+                      }}
+                      disabled={graded}
+                      aria-pressed={picked.includes(i)}
+                      className={cn(
+                        "flex w-full items-start gap-2 px-2.5 py-1.5 text-left text-[15px] leading-[1.8] disabled:cursor-default",
+                        optionRowClass(state)
+                      )}
+                    >
+                      <span className={cn("mt-[3px]", optionBadgeClass(state))}>
+                        {String.fromCharCode(65 + i)}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <MathText inline text={opt} />
+                      </span>
+                      {state === "correct" ? (
+                        <Check className="mt-1 size-4 shrink-0 text-correct" />
+                      ) : state === "wrong" ? (
+                        <X className="mt-1 size-4 shrink-0 text-wrong" />
+                      ) : null}
+                    </button>
                     {oImgs.length > 0 ? (
-                      <div className="mt-2 flex flex-wrap items-start gap-2">
+                      <div className="mt-2 flex flex-wrap items-start gap-2 pl-9">
                         {oImgs.map((url) => (
                           <Figure
                             key={url}
@@ -299,11 +478,79 @@ export function QuestionCard({
                         ))}
                       </div>
                     ) : null}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <ul className="mt-3 space-y-1.5">
+              {q.options.map((opt, i) => {
+                const oi = String(i);
+                const oImgs = q.optionImages[oi] ?? [];
+                return (
+                  <li key={i} className="flex items-start gap-2 text-[15px] leading-[1.8]">
+                    <span className="mt-[3px] shrink-0 font-mono text-[13px] text-primary">
+                      {String.fromCharCode(65 + i)}.
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <MathText inline text={opt} />
+                      {oImgs.length > 0 ? (
+                        <div className="mt-2 flex flex-wrap items-start gap-2">
+                          {oImgs.map((url) => (
+                            <Figure
+                              key={url}
+                              url={url}
+                              alt={`选项 ${String.fromCharCode(65 + i)} 配图`}
+                              onPreview={onPreviewImage}
+                              maxHeight="max-h-[150px]"
+                            />
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )
+        ) : null}
+
+        {interactive && graded ? (
+          <div
+            className={cn(
+              "mt-3 flex flex-wrap items-center justify-between gap-2 border px-3 py-2 font-mono text-[12px]",
+              isCorrect
+                ? "border-correct/50 bg-correct/10 text-correct"
+                : "border-wrong/50 bg-wrong/10 text-wrong"
+            )}
+          >
+            <span className="flex flex-wrap items-center gap-1.5">
+              {isCorrect ? (
+                <Check className="size-3.5 shrink-0" />
+              ) : (
+                <X className="size-3.5 shrink-0" />
+              )}
+              {isCorrect ? "回答正确" : "回答错误"}
+              <span className="opacity-60">·</span>
+              正确答案：{correctIndexes.map((i) => String.fromCharCode(65 + i)).join("、")}
+            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                redo();
+              }}
+              className="font-mono text-[11px] underline underline-offset-2 opacity-80 transition-opacity hover:opacity-100"
+            >
+              重做
+            </button>
+          </div>
+        ) : interactive ? (
+          <p className="mt-2.5 font-mono text-[11px] text-muted-foreground">
+            {isMultiple
+              ? `多选题：已选 ${picked.length} 项，选满自动判分`
+              : "点击选项即自动判分，解析可手动展开"}
+          </p>
         ) : null}
 
         {missingOptions ? (
@@ -534,7 +781,7 @@ export function QuestionCard({
             className="sm:hidden"
           >
             <ChevronDown className={cn("size-3.5 transition-transform", revealed && "rotate-180")} />
-            答案
+            {interactive ? "解析" : "答案"}
           </Button>
         </div>
       </footer>
