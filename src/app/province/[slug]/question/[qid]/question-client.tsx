@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -65,6 +65,12 @@ function QuestionPageInner() {
     [catalog, slug]
   );
 
+  // 记录已加载的科目，同科目内切题时无需重新拉取（避免右侧题号栏被卸载重置）
+  const subjectRef = useRef<SubjectData | null>(null);
+  useEffect(() => {
+    subjectRef.current = subject;
+  }, [subject]);
+
   // 找到 qid 所属的科目（优先 URL 中的 subject）
   useEffect(() => {
     if (!catalog || !slug || !qid) return;
@@ -73,6 +79,18 @@ function QuestionPageInner() {
       setNotFound("province");
       setLoading(false);
       return;
+    }
+    // 同一科目内切换题目：直接用已加载数据切换，保留右侧题号栏的翻页状态
+    const cached = subjectRef.current;
+    if (cached && (!querySubject || cached.id === querySubject)) {
+      const cachedQ = cached.questions.find((x) => x.id === qid);
+      if (cachedQ) {
+        setNotFound(null);
+        setLoading(false);
+        setQuestion(cachedQ);
+        setRevealed(false);
+        return;
+      }
     }
     let cancelled = false;
     setLoading(true);
@@ -372,6 +390,9 @@ function QuestionPageInner() {
               baseHref={`/province/${slug}/question`}
               query={railQuery}
               pointLabel={activePointLabel}
+              stateKey={`${subjectId}:${
+                queryChapterValid ? `ch-${queryChapterValid}` : `pt-${activePointId ?? ""}`
+              }`}
               eyebrow={chapterMode ? "Same Chapter · 同章节" : undefined}
               title={chapterMode ? "同章节题号" : undefined}
               pointOptions={pointOptions}

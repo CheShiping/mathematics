@@ -16,6 +16,32 @@ export interface RailItem {
 }
 
 const VISIBLE = 7;
+const WINDOW_STORAGE_KEY = "zsfb-rail-window-v1";
+
+function readWindowStart(stateKey?: string): number | null {
+  if (!stateKey || typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(WINDOW_STORAGE_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, number>;
+    const v = map[stateKey];
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeWindowStart(stateKey: string | undefined, start: number) {
+  if (!stateKey || typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(WINDOW_STORAGE_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    map[stateKey] = start;
+    window.localStorage.setItem(WINDOW_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // 忽略本地存储异常
+  }
+}
 
 interface QuestionRailProps {
   items: RailItem[];
@@ -23,6 +49,7 @@ interface QuestionRailProps {
   baseHref: string;
   query: string;
   pointLabel: string;
+  stateKey?: string;
   eyebrow?: string;
   title?: string;
   pointOptions?: Array<{ id: string; label: string }>;
@@ -36,40 +63,72 @@ export function QuestionRail({
   baseHref,
   query,
   pointLabel,
+  stateKey,
   eyebrow = "Same Point · 同考点",
   title = "同考点题号",
   pointOptions = [],
   activePointId,
   onSelectPoint,
 }: QuestionRailProps) {
-  const [start, setStart] = useState(0);
-  const [dir, setDir] = useState<"up" | "down">("down");
-  const startRef = useRef(0);
   const currentIndex = items.findIndex((it) => it.id === currentId);
   const maxStart = Math.max(0, items.length - VISIBLE);
+
+  // 初始定位：优先恢复该考点/章节上次的翻页窗口（若包含当前题），否则把窗口居中到当前题
+  const [start, setStart] = useState(() => {
+    if (currentIndex < 0) return 0;
+    const saved = readWindowStart(stateKey);
+    if (saved != null) {
+      const s = Math.max(0, Math.min(saved, maxStart));
+      if (currentIndex >= s && currentIndex < s + VISIBLE) return s;
+    }
+    if (currentIndex < VISIBLE) return 0;
+    return Math.max(0, Math.min(currentIndex - Math.floor(VISIBLE / 2), maxStart));
+  });
+  const [dir, setDir] = useState<"up" | "down">("down");
+  const startRef = useRef(start);
+  const keyRef = useRef(stateKey);
 
   useEffect(() => {
     startRef.current = start;
   }, [start]);
 
-  // 当前题目变化时，把窗口移到包含当前题号的位置（带方向）
+  // 当前题目 / 上下文 / 题号集合变化时，保证当前题号落在窗口内（必要时带方向滑动）
   useEffect(() => {
+    const cur = startRef.current;
+    const keyChanged = keyRef.current !== stateKey;
+    if (keyChanged) keyRef.current = stateKey;
     if (currentIndex < 0) {
-      setStart(0);
+      if (cur !== 0) setStart(0);
       return;
     }
-    const cur = startRef.current;
-    if (currentIndex >= cur && currentIndex < cur + VISIBLE) return;
+    if (keyChanged) {
+      const saved = readWindowStart(stateKey);
+      const desired = saved != null ? Math.max(0, Math.min(saved, maxStart)) : Math.min(cur, maxStart);
+      if (currentIndex >= desired && currentIndex < desired + VISIBLE) {
+        if (desired !== cur) {
+          setDir(desired > cur ? "down" : "up");
+          setStart(desired);
+        }
+        return;
+      }
+      const next = Math.max(0, Math.min(currentIndex - Math.floor(VISIBLE / 2), maxStart));
+      if (next !== cur) {
+        setDir(next > cur ? "down" : "up");
+        setStart(next);
+      }
+      return;
+    }
+    if (cur <= maxStart && currentIndex >= cur && currentIndex < cur + VISIBLE) return;
     const next = Math.max(0, Math.min(currentIndex - Math.floor(VISIBLE / 2), maxStart));
     if (next === cur) return;
     setDir(next > cur ? "down" : "up");
     setStart(next);
-  }, [currentIndex, maxStart, items.length]);
+  }, [currentIndex, maxStart, items.length, stateKey]);
 
-  // 题号集合变化（切换知识点）时回到顶部
+  // 记住该考点/章节的翻页窗口，切题回来时保持位置
   useEffect(() => {
-    setStart(0);
-  }, [pointLabel, items.length]);
+    writeWindowStart(stateKey, start);
+  }, [start, stateKey]);
 
   const pageUp = () => {
     if (startRef.current <= 0) return;

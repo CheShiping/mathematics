@@ -96,6 +96,7 @@ mathematics/
 | `zsfb-scratchpad-v1` | 草稿纸内容 |
 | `zsfb-reasons-v1` | 每道题的错因记录 |
 | `zsfb-answers-v1` | 选择题已选选项（用于回看判分结果） |
+| `zsfb-rail-window-v1` | 右侧题号栏在各考点/章节的翻页窗口位置 |
 | `zsfb-selection-v1` | 上次选择的省份 / 科目 |
 
 ## 声明
