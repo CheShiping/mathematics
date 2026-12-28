@@ -431,37 +431,6 @@
   animation: question-enter 160ms var(--ease-out-strong) backwards;
 }
 
-/* 右侧同考点题号：上移 / 下移翻页时按方向轻移 */
-@keyframes rail-shift-down {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes rail-shift-up {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.rail-shift-down {
-  animation: rail-shift-down 150ms var(--ease-out-strong) backwards;
-}
-
-.rail-shift-up {
-  animation: rail-shift-up 150ms var(--ease-out-strong) backwards;
-}
-
 /* 答对 / 答错状态标签出现 */
 @keyframes badge-pop {
   from {
@@ -488,8 +457,6 @@
 @media (prefers-reduced-motion: reduce) {
   .page-enter,
   .question-enter,
-  .rail-shift-down,
-  .rail-shift-up,
   .badge-pop {
     animation: none;
   }

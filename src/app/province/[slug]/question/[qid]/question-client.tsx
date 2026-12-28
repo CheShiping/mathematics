@@ -378,7 +378,7 @@ function QuestionPageInner() {
                 </Link>
               </Button>
               <span className="font-mono text-[10px] text-muted-foreground">
-                右侧{chapterMode ? "同章节" : "同考点"}题号使用「上移 / 下移」按钮翻动
+                右侧{chapterMode ? "同章节" : "同考点"}题号可上下滚动，当前题自动定位
               </span>
             </div>
           </div>
