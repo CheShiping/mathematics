@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 import { toast } from "sonner";
 import { SiteHeader } from "@/components/site-header";
 import { BackBar } from "@/components/back-bar";
@@ -208,6 +208,12 @@ function QuestionPageInner() {
     router.replace(`/province/${slug}/question/${qid}?${qs.toString()}`, { scroll: false });
   };
 
+  // 右侧题号栏列表中的上一题 / 下一题（按当前筛选上下文）
+  const railIndex = question ? railItems.findIndex((x) => x.id === question.id) : -1;
+  const prevRail = railIndex > 0 ? railItems[railIndex - 1] : null;
+  const nextRail =
+    railIndex >= 0 && railIndex < railItems.length - 1 ? railItems[railIndex + 1] : null;
+
   const markQuestion = (q: Question, status: MarkStatus) => {
     if (!province || !subject) return;
     const prev = records[q.id];
@@ -377,9 +383,62 @@ function QuestionPageInner() {
                   返回题号列表
                 </Link>
               </Button>
-              <span className="font-mono text-[10px] text-muted-foreground">
-                右侧{chapterMode ? "同章节" : "同考点"}题号可上下滚动，当前题自动定位
-              </span>
+              <div className="flex items-center gap-2">
+                {prevRail ? (
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="rounded-none border-border bg-transparent transition-transform duration-150 ease-out hover:bg-secondary active:scale-95"
+                  >
+                    <Link
+                      href={`/province/${slug}/question/${prevRail.id}${railQuery}`}
+                      className="no-underline"
+                      aria-label="上一题"
+                    >
+                      <ChevronUp className="size-3.5" />
+                      上一题
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled
+                    className="rounded-none border-border bg-transparent"
+                  >
+                    <ChevronUp className="size-3.5" />
+                    上一题
+                  </Button>
+                )}
+                {nextRail ? (
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="rounded-none border-border bg-transparent transition-transform duration-150 ease-out hover:bg-secondary active:scale-95"
+                  >
+                    <Link
+                      href={`/province/${slug}/question/${nextRail.id}${railQuery}`}
+                      className="no-underline"
+                      aria-label="下一题"
+                    >
+                      下一题
+                      <ChevronDown className="size-3.5" />
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled
+                    className="rounded-none border-border bg-transparent"
+                  >
+                    下一题
+                    <ChevronDown className="size-3.5" />
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
 
