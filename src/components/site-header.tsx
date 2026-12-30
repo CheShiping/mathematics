@@ -37,7 +37,7 @@ export function SiteHeader({
               蓝晒题库
             </span>
             <span className="hidden font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground sm:block">
-              Zhuanshengben Math · Past Papers
+              Zhuanshengben · Math & English
             </span>
           </span>
         </a>

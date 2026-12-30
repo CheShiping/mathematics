@@ -19,14 +19,14 @@ export function Hero({ totals }: { totals: Catalog["totals"] | null }) {
       <CyanotypeBranch className="pointer-events-none absolute -right-10 top-1/2 hidden h-[430px] w-[430px] -translate-y-1/2 opacity-90 md:block" />
       <div className="relative z-10 max-w-[760px] px-6 py-10 sm:px-10 sm:py-14">
         <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-atlas-wash">
-          Plate 00 · 专升本数学历年真题图鉴
+          Plate 00 · 专升本数学 · 英语历年真题图鉴
         </p>
         <h1 className="mt-4 font-serif text-[34px] leading-[1.15] tracking-[-0.02em] sm:text-[44px]">
-          专升本数学 · 历年真题
+          专升本数学 · 英语 · 历年真题
         </h1>
         <p className="mt-4 max-w-[560px] font-serif text-[17px] leading-[1.7] text-atlas-veil">
-          按省份与年份逐卷展开：左侧考纲知识点分类高亮，右侧逐题呈现题目、选项、答案与解析；
-          答对答错、做题轨迹与草稿纸都收在同一页。
+          按省份与年份逐卷展开：左侧考纲题型分类高亮，右侧逐题呈现题目、选项、答案与解析；
+          答对答错、即时判分、做题轨迹与草稿纸都收在同一页。
         </p>
 
         <div className="mt-8 flex flex-wrap items-end gap-x-6 gap-y-4 sm:gap-x-8">

@@ -39,7 +39,7 @@ function ProvinceCard({
           variant="outline"
           className="rounded-none border-primary/35 px-1.5 font-mono text-[10px] font-normal text-primary"
         >
-          {p.subjects.length > 1 ? `${p.subjects.length} 科目` : "数学"}
+          {p.subjects.length > 1 ? `${p.subjects.length} 科目` : p.subjects[0]?.shortName ?? "科目"}
         </Badge>
       </div>
       <div className="mt-4 flex items-end justify-between gap-2">

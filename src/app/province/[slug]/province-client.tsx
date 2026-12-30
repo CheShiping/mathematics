@@ -340,7 +340,7 @@ function ProvincePageInner() {
                 Province · {province.name}
               </p>
               <h1 className="mt-1.5 font-serif text-[28px] leading-tight sm:text-[32px]">
-                {province.name} · 历年数学真题
+                {province.name} · {subjectMeta?.shortName === "英语" ? "英语模拟卷" : "历年数学真题"}
               </h1>
               <p className="mt-2 font-mono text-[11px] text-muted-foreground">
                 {subjectMeta?.name ?? "—"} · {subjectMeta?.paperCount ?? 0} 套试卷 ·{" "}

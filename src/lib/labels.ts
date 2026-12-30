@@ -8,6 +8,11 @@ export const TYPE_LABEL: Record<string, string> = {
   calculation: "计算题",
   application: "应用题",
   proof: "证明题",
+  cloze: "完形填空",
+  reading: "阅读理解",
+  error: "句子改错",
+  translate: "翻译题",
+  composition: "写作题",
 };
 
 export const TYPE_ORDER = [
@@ -18,6 +23,11 @@ export const TYPE_ORDER = [
   "calculation",
   "application",
   "proof",
+  "cloze",
+  "reading",
+  "error",
+  "translate",
+  "composition",
 ];
 
 export const TYPE_MONO: Record<string, string> = {
@@ -28,6 +38,11 @@ export const TYPE_MONO: Record<string, string> = {
   calculation: "CALC",
   application: "APPLY",
   proof: "PROOF",
+  cloze: "CLOZE",
+  reading: "READ",
+  error: "ERROR",
+  translate: "TRANS",
+  composition: "WRITE",
 };
 
 export function typeLabel(t: QuestionType): string {

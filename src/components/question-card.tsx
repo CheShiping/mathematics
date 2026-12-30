@@ -63,14 +63,20 @@ export function formatAnswer(q: Question): string {
   return s;
 }
 
-/** 解析选择题 / 多选题 / 判断题的正确答案选项下标（无法解析时返回空数组） */
+/** 解析选择题 / 多选题 / 判断题等客观题的正确答案选项下标（无法解析时返回空数组） */
 function getCorrectIndexes(q: Question): number[] {
   if (q.options.length === 0 || q.answer == null) return [];
   const raw = String(q.answer).trim();
   if (!raw) return [];
+  const upper = raw.toUpperCase();
   if (q.type === "judgment") {
     const idx = q.options.findIndex((o) => o.trim() === raw);
-    return idx >= 0 ? [idx] : [];
+    if (idx >= 0) return [idx];
+    if (/^[A-P]$/.test(upper)) {
+      const i = upper.charCodeAt(0) - 65;
+      if (i < q.options.length) return [i];
+    }
+    return [];
   }
   if (q.type === "multiple" || raw.startsWith("[")) {
     try {
@@ -88,14 +94,12 @@ function getCorrectIndexes(q: Question): number[] {
       // fall through
     }
   }
-  if (q.type === "choice") {
-    const letters = raw.toUpperCase();
-    if (/^[A-F]+$/.test(letters)) {
-      const idxs = [...new Set(letters.split("").map((c) => c.charCodeAt(0) - 65))].filter(
-        (i) => i < q.options.length
-      );
-      return idxs.sort((a, b) => a - b);
-    }
+  // 单字母 / 连续字母（choice / cloze / reading / error / translate 等单选类）
+  if (/^[A-P]+$/.test(upper)) {
+    const idxs = [...new Set(upper.split("").map((c) => c.charCodeAt(0) - 65))].filter(
+      (i) => i < q.options.length
+    );
+    if (idxs.length > 0) return idxs.sort((a, b) => a - b);
   }
   return [];
 }
