@@ -9,6 +9,7 @@ import {
   EyeOff,
   NotebookPen,
   PenLine,
+  Star,
   Trash2,
   X,
 } from "lucide-react";
@@ -148,6 +149,8 @@ interface QuestionCardProps {
   onToggleReveal: () => void;
   onMark: (status: MarkStatus) => void;
   onGrade?: (status: MarkStatus) => void;
+  favorite?: boolean;
+  onToggleFavorite?: () => void;
   onActivate: () => void;
   onSelectPoint: (id: string) => void;
   onOpenScratchpad: () => void;
@@ -163,6 +166,8 @@ export function QuestionCard({
   onToggleReveal,
   onMark,
   onGrade,
+  favorite = false,
+  onToggleFavorite,
   onActivate,
   onSelectPoint,
   onOpenScratchpad,
@@ -345,7 +350,30 @@ export function QuestionCard({
           ) : null}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          {onToggleFavorite ? (
+            <Button
+              type="button"
+              size="xs"
+              variant={favorite ? "default" : "outline"}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleFavorite();
+              }}
+              aria-pressed={favorite}
+              aria-label={favorite ? "取消收藏" : "收藏题目"}
+              title={favorite ? "取消收藏" : "收藏题目"}
+              className={cn(
+                "rounded-none transition-transform duration-150 ease-out active:scale-95",
+                favorite
+                  ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                  : "border-border bg-transparent hover:border-primary hover:bg-secondary hover:text-secondary-foreground"
+              )}
+            >
+              <Star className={cn("size-3.5", favorite && "fill-current")} />
+              {favorite ? "已收藏" : "收藏"}
+            </Button>
+          ) : null}
           <Button
             type="button"
             size="xs"

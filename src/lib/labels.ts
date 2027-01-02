@@ -66,7 +66,7 @@ export function padNo(no: string): string {
   return no;
 }
 
-export function formatTrailTime(ts: number): string {
+export function formatStamp(ts: number): string {
   const d = new Date(ts);
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");

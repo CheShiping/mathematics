@@ -1,6 +1,6 @@
 "use client";
 
-import { History, PenLine } from "lucide-react";
+import { BookX, PenLine, Star } from "lucide-react";
 import { BrandMark } from "@/components/botanical-art";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -17,12 +17,16 @@ function GithubMark({ className }: { className?: string }) {
 }
 
 export function SiteHeader({
-  trailCount,
-  onOpenTrail,
+  wrongCount,
+  favCount,
+  onOpenWrong,
+  onOpenFavorites,
   onOpenScratchpad,
 }: {
-  trailCount: number;
-  onOpenTrail: () => void;
+  wrongCount: number;
+  favCount: number;
+  onOpenWrong: () => void;
+  onOpenFavorites: () => void;
   onOpenScratchpad: () => void;
 }) {
   return (
@@ -47,17 +51,31 @@ export function SiteHeader({
             type="button"
             variant="outline"
             size="sm"
-            onClick={onOpenTrail}
+            onClick={onOpenWrong}
+            aria-label="错题收集"
             className="rounded-none border-border bg-transparent hover:bg-secondary"
           >
-            <History className="size-4" />
-            <span className="hidden sm:inline">做题轨迹</span>
-            {trailCount > 0 ? (
-              <Badge
-                variant="secondary"
-                className="rounded-none px-1.5 font-mono text-[11px] leading-none"
-              >
-                {trailCount}
+            <BookX className="size-4" />
+            <span className="hidden sm:inline">错题收集</span>
+            {wrongCount > 0 ? (
+              <Badge className="rounded-none bg-wrong px-1.5 font-mono text-[11px] leading-none text-background hover:bg-wrong">
+                {wrongCount}
+              </Badge>
+            ) : null}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onOpenFavorites}
+            aria-label="收藏题目"
+            className="rounded-none border-border bg-transparent hover:bg-secondary"
+          >
+            <Star className="size-4" />
+            <span className="hidden sm:inline">收藏</span>
+            {favCount > 0 ? (
+              <Badge className="rounded-none bg-primary px-1.5 font-mono text-[11px] leading-none text-primary-foreground hover:bg-primary">
+                {favCount}
               </Badge>
             ) : null}
           </Button>

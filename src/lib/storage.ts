@@ -5,7 +5,8 @@ import type { Dispatch, SetStateAction } from "react";
 
 export const STORAGE_KEYS = {
   records: "zsfb-records-v1",
-  trail: "zsfb-trail-v1",
+  wrongbook: "zsfb-wrongbook-v1",
+  favorites: "zsfb-favorites-v1",
   scratchpad: "zsfb-scratchpad-v1",
   selection: "zsfb-selection-v1",
   reasons: "zsfb-reasons-v1",

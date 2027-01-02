@@ -26,7 +26,7 @@ export function Hero({ totals }: { totals: Catalog["totals"] | null }) {
         </h1>
         <p className="mt-4 max-w-[560px] font-serif text-[17px] leading-[1.7] text-atlas-veil">
           按省份与年份逐卷展开：左侧考纲题型分类高亮，右侧逐题呈现题目、选项、答案与解析；
-          答对答错、即时判分、做题轨迹与草稿纸都收在同一页。
+          答对答错、即时判分、错题收集、收藏题目与草稿纸都收在同一页。
         </p>
 
         <div className="mt-8 flex flex-wrap items-end gap-x-6 gap-y-4 sm:gap-x-8">

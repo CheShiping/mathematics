@@ -9,16 +9,16 @@ import { SiteHeader } from "@/components/site-header";
 import { BackBar } from "@/components/back-bar";
 import { QuestionCard } from "@/components/question-card";
 import { QuestionRail, type RailItem } from "@/components/question-rail";
-import { PracticeTrailSheet } from "@/components/practice-trail-sheet";
+import { WrongBookSheet, FavoritesSheet } from "@/components/collection-sheet";
 import { ScratchpadSheet } from "@/components/scratchpad-sheet";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { fetchCatalog, fetchSubject } from "@/lib/data";
 import { padNo } from "@/lib/labels";
-import { STORAGE_KEYS, usePersistentState } from "@/lib/storage";
+import { useCollections, type CollectionMeta } from "@/lib/collections";
 import { withBasePath } from "@/lib/paths";
-import type { Catalog, MarkStatus, Question, SubjectData, TrailRecord } from "@/lib/types";
+import type { Catalog, CollectionRecord, MarkStatus, Question, SubjectData } from "@/lib/types";
 
 function QuestionPageInner() {
   const params = useParams<{ slug: string; qid: string }>();
@@ -38,15 +38,23 @@ function QuestionPageInner() {
   const [notFound, setNotFound] = useState<"province" | "question" | null>(null);
 
   const [revealed, setRevealed] = useState(false);
-  const [trailOpen, setTrailOpen] = useState(false);
+  const [wrongOpen, setWrongOpen] = useState(false);
+  const [favOpen, setFavOpen] = useState(false);
   const [scratchOpen, setScratchOpen] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
-  const [trail, setTrail] = usePersistentState<TrailRecord[]>(STORAGE_KEYS.trail, []);
-  const [records, setRecords] = usePersistentState<Record<string, MarkStatus>>(
-    STORAGE_KEYS.records,
-    {}
-  );
+  const {
+    records,
+    wrongItems,
+    wrongbook,
+    favorites,
+    setStatus,
+    dismissWrong,
+    clearWrong,
+    toggleFavorite,
+    removeFavorite,
+    clearFavorites,
+  } = useCollections();
 
   const loadCatalog = useCallback(() => {
     setCatalogLoading(true);
@@ -214,56 +222,64 @@ function QuestionPageInner() {
   const nextRail =
     railIndex >= 0 && railIndex < railItems.length - 1 ? railItems[railIndex + 1] : null;
 
+  const metaOf = (
+    q: Question,
+    subj: SubjectData,
+    prov: { name: string }
+  ): CollectionMeta => ({
+    subjectId: subj.id,
+    province: prov.name,
+    subjectName: subj.shortName,
+    year: q.year,
+    questionId: q.id,
+    no: q.no,
+    type: q.type,
+  });
+
   const markQuestion = (q: Question, status: MarkStatus) => {
     if (!province || !subject) return;
     const prev = records[q.id];
+    const meta = metaOf(q, subject, province);
     if (prev === status) {
-      setRecords((prevRec) => {
-        const next = { ...prevRec };
-        delete next[q.id];
-        return next;
-      });
-      setTrail((prevTrail) => prevTrail.filter((t) => t.questionId !== q.id));
-      toast.info(`已取消第 ${q.no} 题的「${status === "correct" ? "答对" : "答错"}」标记`);
+      setStatus(meta, null);
+      toast.info(
+        "已取消第 " + q.no + " 题的「" + (status === "correct" ? "答对" : "答错") + "」标记"
+      );
       return;
     }
-    setRecords((prevRec) => ({ ...prevRec, [q.id]: status }));
-    const rec: TrailRecord = {
-      id: `${q.id}-${Date.now()}`,
-      ts: Date.now(),
-      subjectId: subject.id,
-      province: province.name,
-      subjectName: subject.shortName,
-      year: q.year,
-      questionId: q.id,
-      no: q.no,
-      type: q.type,
-      status,
-    };
-    setTrail((prevTrail) => [rec, ...prevTrail.filter((t) => t.questionId !== q.id)].slice(0, 300));
+    setStatus(meta, status);
     toast.success(
-      status === "correct" ? `第 ${q.no} 题 · 已标记答对` : `第 ${q.no} 题 · 已标记答错`
+      status === "correct"
+        ? "第 " + q.no + " 题 · 已标记答对"
+        : "第 " + q.no + " 题 · 已标记答错 · 已收入错题本"
     );
   };
 
-  // 选项选择后的自动判分：同步写入答题记录 / 做题轨迹（不做手动标记的「再点取消」切换）
+  // 选项选择后的自动判分：同步写入答题记录 / 错题收集（不做手动标记的「再点取消」切换）
   const gradeQuestion = (q: Question, status: MarkStatus) => {
     if (!province || !subject) return;
     if (records[q.id] === status) return;
-    setRecords((prevRec) => ({ ...prevRec, [q.id]: status }));
-    const rec: TrailRecord = {
-      id: `${q.id}-${Date.now()}`,
-      ts: Date.now(),
-      subjectId: subject.id,
-      province: province.name,
-      subjectName: subject.shortName,
-      year: q.year,
-      questionId: q.id,
-      no: q.no,
-      type: q.type,
-      status,
-    };
-    setTrail((prevTrail) => [rec, ...prevTrail.filter((t) => t.questionId !== q.id)].slice(0, 300));
+    setStatus(metaOf(q, subject, province), status);
+  };
+
+  const handleToggleFavorite = () => {
+    if (!province || !subject || !question) return;
+    const was = favorites.some((x) => x.questionId === question.id);
+    toggleFavorite(metaOf(question, subject, province));
+    toast.success(
+      was ? "已取消收藏第 " + question.no + " 题" : "第 " + question.no + " 题 · 已收藏"
+    );
+  };
+
+  const jumpToRecord = (rec: CollectionRecord) => {
+    const p = catalog?.provinces.find((x) => x.name === rec.province);
+    if (!p) {
+      toast.error("该省份已不在当前题库中");
+      return;
+    }
+    router.push(
+      "/province/" + p.slug + "/question/" + rec.questionId + "?subject=" + rec.subjectId
+    );
   };
 
   // ---------- loading / not found ----------
@@ -272,8 +288,10 @@ function QuestionPageInner() {
       <div className="relative min-h-screen">
         <div className="paper-grain" aria-hidden="true" />
         <SiteHeader
-          trailCount={trail.length}
-          onOpenTrail={() => setTrailOpen(true)}
+          wrongCount={wrongbook.length}
+          favCount={favorites.length}
+          onOpenWrong={() => setWrongOpen(true)}
+          onOpenFavorites={() => setFavOpen(true)}
           onOpenScratchpad={() => setScratchOpen(true)}
         />
         <main className="relative z-10 mx-auto w-full max-w-[1200px] px-4 pb-24 pt-6 sm:px-6">
@@ -299,8 +317,10 @@ function QuestionPageInner() {
       <div className="relative min-h-screen">
         <div className="paper-grain" aria-hidden="true" />
         <SiteHeader
-          trailCount={trail.length}
-          onOpenTrail={() => setTrailOpen(true)}
+          wrongCount={wrongbook.length}
+          favCount={favorites.length}
+          onOpenWrong={() => setWrongOpen(true)}
+          onOpenFavorites={() => setFavOpen(true)}
           onOpenScratchpad={() => setScratchOpen(true)}
         />
         <main className="relative z-10 mx-auto w-full max-w-[1200px] px-4 pb-24 pt-6 sm:px-6">
@@ -326,8 +346,10 @@ function QuestionPageInner() {
       <div className="paper-grain" aria-hidden="true" />
 
       <SiteHeader
-        trailCount={trail.length}
-        onOpenTrail={() => setTrailOpen(true)}
+        wrongCount={wrongbook.length}
+        favCount={favorites.length}
+        onOpenWrong={() => setWrongOpen(true)}
+        onOpenFavorites={() => setFavOpen(true)}
         onOpenScratchpad={() => setScratchOpen(true)}
       />
 
@@ -364,6 +386,8 @@ function QuestionPageInner() {
                 onToggleReveal={() => setRevealed((v) => !v)}
                 onMark={(s) => markQuestion(question, s)}
                 onGrade={(s) => gradeQuestion(question, s)}
+                favorite={favorites.some((x) => x.questionId === question.id)}
+                onToggleFavorite={handleToggleFavorite}
                 onActivate={() => {}}
                 onSelectPoint={(pid) => switchPoint(pid)}
                 onOpenScratchpad={() => setScratchOpen(true)}
@@ -467,22 +491,39 @@ function QuestionPageInner() {
         </footer>
       </main>
 
-      <PracticeTrailSheet
-        open={trailOpen}
-        onOpenChange={setTrailOpen}
-        trail={trail}
-        onClear={() => {
-          setTrail([]);
-          toast.success("已清空做题轨迹");
-        }}
+      <WrongBookSheet
+        open={wrongOpen}
+        onOpenChange={setWrongOpen}
+        items={wrongItems}
         onJump={(rec) => {
-          setTrailOpen(false);
-          const p = catalog?.provinces.find((x) => x.name === rec.province);
-          if (!p) {
-            toast.error("该省份已不在当前题库中");
-            return;
-          }
-          router.push(`/province/${p.slug}/question/${rec.questionId}?subject=${rec.subjectId}`);
+          setWrongOpen(false);
+          jumpToRecord(rec);
+        }}
+        onRemove={(rec) => {
+          dismissWrong(rec.questionId);
+          toast.success("已移出错题本");
+        }}
+        onClear={() => {
+          clearWrong();
+          toast.success("已清空错题本");
+        }}
+      />
+
+      <FavoritesSheet
+        open={favOpen}
+        onOpenChange={setFavOpen}
+        items={favorites}
+        onJump={(rec) => {
+          setFavOpen(false);
+          jumpToRecord(rec);
+        }}
+        onRemove={(rec) => {
+          removeFavorite(rec.questionId);
+          toast.success("已取消收藏");
+        }}
+        onClear={() => {
+          clearFavorites();
+          toast.success("已清空收藏");
         }}
       />
 

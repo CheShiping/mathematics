@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { SiteHeader } from "@/components/site-header";
 import { BackBar } from "@/components/back-bar";
 import { KnowledgeSidebar, type PointStatus } from "@/components/knowledge-sidebar";
-import { PracticeTrailSheet } from "@/components/practice-trail-sheet";
+import { WrongBookSheet, FavoritesSheet } from "@/components/collection-sheet";
 import { ScratchpadSheet } from "@/components/scratchpad-sheet";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -23,8 +23,8 @@ import {
 } from "@/components/ui/sheet";
 import { fetchCatalog, fetchSubject } from "@/lib/data";
 import { padNo } from "@/lib/labels";
-import { STORAGE_KEYS, usePersistentState } from "@/lib/storage";
-import type { Catalog, MarkStatus, SubjectData, TrailRecord } from "@/lib/types";
+import { useCollections } from "@/lib/collections";
+import type { Catalog, CollectionRecord, SubjectData } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 function yearsRange(years: number[]): string {
@@ -52,14 +52,20 @@ function ProvincePageInner() {
   const [subjectError, setSubjectError] = useState<string | null>(null);
 
   const [mobileTreeOpen, setMobileTreeOpen] = useState(false);
-  const [trailOpen, setTrailOpen] = useState(false);
+  const [wrongOpen, setWrongOpen] = useState(false);
+  const [favOpen, setFavOpen] = useState(false);
   const [scratchOpen, setScratchOpen] = useState(false);
 
-  const [trail, setTrail] = usePersistentState<TrailRecord[]>(STORAGE_KEYS.trail, []);
-  const [records, setRecords] = usePersistentState<Record<string, MarkStatus>>(
-    STORAGE_KEYS.records,
-    {}
-  );
+  const {
+    records,
+    wrongItems,
+    wrongbook,
+    favorites,
+    dismissWrong,
+    clearWrong,
+    removeFavorite,
+    clearFavorites,
+  } = useCollections();
 
   const loadCatalog = useCallback(() => {
     setCatalogLoading(true);
@@ -227,36 +233,18 @@ function ProvincePageInner() {
     return { total, years };
   }, [matchPointIds, questionsByYear]);
 
-  const handleMark = (q: { id: string; no: string; year: number; type: string }, status: MarkStatus) => {
-    if (!province || !activeSubject) return;
-    const prev = records[q.id];
-    if (prev === status) {
-      setRecords((prevRec) => {
-        const next = { ...prevRec };
-        delete next[q.id];
-        return next;
-      });
-      setTrail((prevTrail) => prevTrail.filter((t) => t.questionId !== q.id));
+  const jumpToRecord = (rec: CollectionRecord) => {
+    const p = catalog?.provinces.find((x) => x.name === rec.province);
+    if (!p) {
+      toast.error("该省份已不在当前题库中");
       return;
     }
-    setRecords((prevRec) => ({ ...prevRec, [q.id]: status }));
-    const rec: TrailRecord = {
-      id: `${q.id}-${Date.now()}`,
-      ts: Date.now(),
-      subjectId: activeSubject.id,
-      province: province.name,
-      subjectName: activeSubject.shortName,
-      year: q.year,
-      questionId: q.id,
-      no: q.no,
-      type: q.type,
-      status,
-    };
-    setTrail((prevTrail) => [rec, ...prevTrail.filter((t) => t.questionId !== q.id)].slice(0, 300));
-    toast.success(
-      status === "correct" ? `第 ${q.no} 题 · 已标记答对` : `第 ${q.no} 题 · 已标记答错`
+    router.push(
+      "/province/" + p.slug + "/question/" + rec.questionId + "?subject=" + rec.subjectId
     );
   };
+
+
 
   const sidebarProps = {
     subject: activeSubject,
@@ -278,7 +266,13 @@ function ProvincePageInner() {
     return (
       <div className="relative min-h-screen">
         <div className="paper-grain" aria-hidden="true" />
-        <SiteHeader trailCount={trail.length} onOpenTrail={() => setTrailOpen(true)} onOpenScratchpad={() => setScratchOpen(true)} />
+        <SiteHeader
+          wrongCount={wrongbook.length}
+          favCount={favorites.length}
+          onOpenWrong={() => setWrongOpen(true)}
+          onOpenFavorites={() => setFavOpen(true)}
+          onOpenScratchpad={() => setScratchOpen(true)}
+        />
         <main className="relative z-10 mx-auto w-full max-w-[1200px] px-4 pb-24 pt-6 sm:px-6">
           <Skeleton className="h-8 w-40 rounded-none" />
           <Skeleton className="mt-4 h-32 w-full rounded-none" />
@@ -298,7 +292,13 @@ function ProvincePageInner() {
     return (
       <div className="relative min-h-screen">
         <div className="paper-grain" aria-hidden="true" />
-        <SiteHeader trailCount={trail.length} onOpenTrail={() => setTrailOpen(true)} onOpenScratchpad={() => setScratchOpen(true)} />
+        <SiteHeader
+          wrongCount={wrongbook.length}
+          favCount={favorites.length}
+          onOpenWrong={() => setWrongOpen(true)}
+          onOpenFavorites={() => setFavOpen(true)}
+          onOpenScratchpad={() => setScratchOpen(true)}
+        />
         <main className="relative z-10 mx-auto w-full max-w-[1200px] px-4 pb-24 pt-6 sm:px-6">
           <BackBar href="/" label="返回省份选择" />
           <div className="border border-border bg-card px-6 py-16 text-center">
@@ -320,8 +320,10 @@ function ProvincePageInner() {
       <div className="paper-grain" aria-hidden="true" />
 
       <SiteHeader
-        trailCount={trail.length}
-        onOpenTrail={() => setTrailOpen(true)}
+        wrongCount={wrongbook.length}
+        favCount={favorites.length}
+        onOpenWrong={() => setWrongOpen(true)}
+        onOpenFavorites={() => setFavOpen(true)}
         onOpenScratchpad={() => setScratchOpen(true)}
       />
 
@@ -548,24 +550,39 @@ function ProvincePageInner() {
         </footer>
       </main>
 
-      <PracticeTrailSheet
-        open={trailOpen}
-        onOpenChange={setTrailOpen}
-        trail={trail}
-        onClear={() => {
-          setTrail([]);
-          toast.success("已清空做题轨迹");
-        }}
+      <WrongBookSheet
+        open={wrongOpen}
+        onOpenChange={setWrongOpen}
+        items={wrongItems}
         onJump={(rec) => {
-          setTrailOpen(false);
-          const p = catalog?.provinces.find((x) => x.name === rec.province);
-          if (!p) {
-            toast.error("该省份已不在当前题库中");
-            return;
-          }
-          router.push(
-            `/province/${p.slug}/question/${rec.questionId}?subject=${rec.subjectId}`
-          );
+          setWrongOpen(false);
+          jumpToRecord(rec);
+        }}
+        onRemove={(rec) => {
+          dismissWrong(rec.questionId);
+          toast.success("已移出错题本");
+        }}
+        onClear={() => {
+          clearWrong();
+          toast.success("已清空错题本");
+        }}
+      />
+
+      <FavoritesSheet
+        open={favOpen}
+        onOpenChange={setFavOpen}
+        items={favorites}
+        onJump={(rec) => {
+          setFavOpen(false);
+          jumpToRecord(rec);
+        }}
+        onRemove={(rec) => {
+          removeFavorite(rec.questionId);
+          toast.success("已取消收藏");
+        }}
+        onClear={() => {
+          clearFavorites();
+          toast.success("已清空收藏");
         }}
       />
 

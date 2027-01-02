@@ -6,22 +6,31 @@ import { toast } from "sonner";
 import { SiteHeader } from "@/components/site-header";
 import { Hero } from "@/components/hero";
 import { ProvinceMarquee } from "@/components/province-marquee";
-import { PracticeTrailSheet } from "@/components/practice-trail-sheet";
+import { WrongBookSheet, FavoritesSheet } from "@/components/collection-sheet";
 import { ScratchpadSheet } from "@/components/scratchpad-sheet";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchCatalog } from "@/lib/data";
-import { STORAGE_KEYS, usePersistentState } from "@/lib/storage";
-import type { Catalog, TrailRecord } from "@/lib/types";
+import { useCollections } from "@/lib/collections";
+import type { Catalog, CollectionRecord } from "@/lib/types";
 
 export default function HomePage() {
   const router = useRouter();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [trailOpen, setTrailOpen] = useState(false);
+  const [wrongOpen, setWrongOpen] = useState(false);
+  const [favOpen, setFavOpen] = useState(false);
   const [scratchOpen, setScratchOpen] = useState(false);
-  const [trail, setTrail] = usePersistentState<TrailRecord[]>(STORAGE_KEYS.trail, []);
+  const {
+    wrongItems,
+    wrongbook,
+    favorites,
+    dismissWrong,
+    clearWrong,
+    removeFavorite,
+    clearFavorites,
+  } = useCollections();
 
   const loadCatalog = useCallback(() => {
     setLoading(true);
@@ -36,15 +45,14 @@ export default function HomePage() {
     loadCatalog();
   }, [loadCatalog]);
 
-  const handleJump = (rec: TrailRecord) => {
-    setTrailOpen(false);
+  const handleJump = (rec: CollectionRecord) => {
     const prov = catalog?.provinces.find((p) => p.name === rec.province);
     if (!prov) {
       toast.error("该省份已不在当前题库中");
       return;
     }
     const params = new URLSearchParams({ subject: rec.subjectId });
-    router.push(`/province/${prov.slug}/question/${rec.questionId}?${params.toString()}`);
+    router.push("/province/" + prov.slug + "/question/" + rec.questionId + "?" + params.toString());
   };
 
   return (
@@ -52,8 +60,10 @@ export default function HomePage() {
       <div className="paper-grain" aria-hidden="true" />
 
       <SiteHeader
-        trailCount={trail.length}
-        onOpenTrail={() => setTrailOpen(true)}
+        wrongCount={wrongbook.length}
+        favCount={favorites.length}
+        onOpenWrong={() => setWrongOpen(true)}
+        onOpenFavorites={() => setFavOpen(true)}
         onOpenScratchpad={() => setScratchOpen(true)}
       />
 
@@ -117,15 +127,40 @@ export default function HomePage() {
         </footer>
       </main>
 
-      <PracticeTrailSheet
-        open={trailOpen}
-        onOpenChange={setTrailOpen}
-        trail={trail}
-        onClear={() => {
-          setTrail([]);
-          toast.success("已清空做题轨迹");
+      <WrongBookSheet
+        open={wrongOpen}
+        onOpenChange={setWrongOpen}
+        items={wrongItems}
+        onJump={(rec) => {
+          setWrongOpen(false);
+          handleJump(rec);
         }}
-        onJump={handleJump}
+        onRemove={(rec) => {
+          dismissWrong(rec.questionId);
+          toast.success("已移出错题本");
+        }}
+        onClear={() => {
+          clearWrong();
+          toast.success("已清空错题本");
+        }}
+      />
+
+      <FavoritesSheet
+        open={favOpen}
+        onOpenChange={setFavOpen}
+        items={favorites}
+        onJump={(rec) => {
+          setFavOpen(false);
+          handleJump(rec);
+        }}
+        onRemove={(rec) => {
+          removeFavorite(rec.questionId);
+          toast.success("已取消收藏");
+        }}
+        onClear={() => {
+          clearFavorites();
+          toast.success("已清空收藏");
+        }}
       />
 
       <ScratchpadSheet open={scratchOpen} onOpenChange={setScratchOpen} />

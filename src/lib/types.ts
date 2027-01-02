@@ -89,7 +89,8 @@ export interface Catalog {
 
 export type MarkStatus = "correct" | "wrong";
 
-export interface TrailRecord {
+/** 错题本 / 收藏夹共用的题目定位信息（id 即 questionId，同一题只保留一条） */
+export interface CollectionRecord {
   id: string;
   ts: number;
   subjectId: string;
@@ -99,7 +100,11 @@ export interface TrailRecord {
   questionId: string;
   no: string;
   type: string;
-  status: MarkStatus;
+}
+
+export interface CollectionItem extends CollectionRecord {
+  /** 错因记录（仅错题本展示） */
+  note?: string;
 }
 
 export type StatusFilter = "all" | "todo" | "correct" | "wrong";
