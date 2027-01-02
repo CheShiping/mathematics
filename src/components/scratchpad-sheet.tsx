@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  BoxSelect,
   Copy,
   Eraser,
   GripVertical,
   Highlighter,
+  LassoSelect,
   Minimize2,
   PenLine,
   Redo2,
@@ -65,7 +65,7 @@ interface SelRect {
 }
 
 type SelDrag =
-  | { mode: "marquee"; start: [number, number] }
+  | { mode: "lasso"; start: [number, number] }
   | { mode: "move"; last: [number, number]; base: Stroke[]; moved: boolean };
 
 function clamp(v: number, min: number, max: number) {
@@ -99,6 +99,19 @@ function computeBBox(strokes: Stroke[], selected: Set<number>): SelRect | null {
     }
   });
   return any ? { x0, y0, x1, y1 } : null;
+}
+
+/** 射线法判断点是否落在闭合多边形内（自由圈选） */
+function pointInPolygon(x: number, y: number, poly: Array<[number, number]>) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
 }
 
 function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke, w: number, h: number) {
@@ -163,7 +176,7 @@ export function ScratchpadSheet({
   // 画布与选择状态 ref（供指针事件与重绘读取）
   const strokesRef = useRef<Stroke[]>([]);
   const selectedRef = useRef<Set<number>>(new Set());
-  const marqueeRef = useRef<SelRect | null>(null);
+  const lassoRef = useRef<Array<[number, number]> | null>(null);
   const toolRef = useRef<Tool>("pen");
   const selDragRef = useRef<SelDrag | null>(null);
 
@@ -248,23 +261,30 @@ export function ScratchpadSheet({
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
 
-    // 框选中的选框
-    const mq = marqueeRef.current;
-    if (mq) {
-      const x = Math.min(mq.x0, mq.x1) * w;
-      const y = Math.min(mq.y0, mq.y1) * h;
-      const mw = Math.abs(mq.x1 - mq.x0) * w;
-      const mh = Math.abs(mq.y1 - mq.y0) * h;
-      ctx.fillStyle = "rgba(59, 130, 246, 0.10)";
-      ctx.fillRect(x, y, mw, mh);
+    // 自由圈选的轨迹：只画虚线轮廓，不填充任何区域，避免遮挡题目文字
+    const lasso = lassoRef.current;
+    if (lasso && lasso.length > 1) {
       ctx.strokeStyle = SELECT_COLOR;
       ctx.lineWidth = 1.5;
       ctx.setLineDash([6, 4]);
-      ctx.strokeRect(x, y, mw, mh);
+      ctx.beginPath();
+      ctx.moveTo(lasso[0][0] * w, lasso[0][1] * h);
+      for (let i = 1; i < lasso.length; i++) {
+        ctx.lineTo(lasso[i][0] * w, lasso[i][1] * h);
+      }
+      ctx.stroke();
+      if (lasso.length > 2) {
+        ctx.globalAlpha = 0.4;
+        ctx.beginPath();
+        ctx.moveTo(lasso[lasso.length - 1][0] * w, lasso[lasso.length - 1][1] * h);
+        ctx.lineTo(lasso[0][0] * w, lasso[0][1] * h);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
       ctx.setLineDash([]);
     }
 
-    // 选中笔迹的包围框与四角手柄
+    // 选中笔迹的包围框：仅虚线轮廓，不填充（透明区域不遮盖题目文字）
     if (selectedRef.current.size > 0) {
       const bbox = computeBBox(strokesRef.current, selectedRef.current);
       if (bbox) {
@@ -273,28 +293,11 @@ export function ScratchpadSheet({
         const y = Math.max(0, bbox.y0 - pad) * h;
         const bw = Math.min(1, bbox.x1 + pad) * w - x;
         const bh = Math.min(1, bbox.y1 + pad) * h - y;
-        ctx.fillStyle = "rgba(59, 130, 246, 0.07)";
-        ctx.fillRect(x, y, bw, bh);
         ctx.strokeStyle = SELECT_COLOR;
         ctx.lineWidth = 1.5;
         ctx.setLineDash([5, 4]);
         ctx.strokeRect(x, y, bw, bh);
         ctx.setLineDash([]);
-        const hs = 6;
-        ctx.fillStyle = "#ffffff";
-        ctx.strokeStyle = SELECT_COLOR;
-        const corners: Array<[number, number]> = [
-          [x, y],
-          [x + bw, y],
-          [x, y + bh],
-          [x + bw, y + bh],
-        ];
-        for (const [cx, cy] of corners) {
-          ctx.beginPath();
-          ctx.rect(cx - hs / 2, cy - hs / 2, hs, hs);
-          ctx.fill();
-          ctx.stroke();
-        }
       }
     }
   }, []);
@@ -381,8 +384,8 @@ export function ScratchpadSheet({
         }
       }
       updateSelected(new Set());
-      selDragRef.current = { mode: "marquee", start: p };
-      marqueeRef.current = { x0: p[0], y0: p[1], x1: p[0], y1: p[1] };
+      selDragRef.current = { mode: "lasso", start: p };
+      lassoRef.current = [p];
       paint();
       return;
     }
@@ -425,9 +428,18 @@ export function ScratchpadSheet({
       const d = selDragRef.current;
       if (!d) return;
       const p = posOf(e);
-      if (d.mode === "marquee") {
-        marqueeRef.current = { x0: d.start[0], y0: d.start[1], x1: p[0], y1: p[1] };
-        paint();
+      if (d.mode === "lasso") {
+        let path = lassoRef.current;
+        if (!path) {
+          path = [d.start];
+          lassoRef.current = path;
+        }
+        const tail = path[path.length - 1];
+        // 抽稀采样点，避免轨迹数组过大
+        if (Math.abs(p[0] - tail[0]) + Math.abs(p[1] - tail[1]) >= 0.003) {
+          path.push(p);
+          paint();
+        }
       } else {
         const dx = p[0] - d.last[0];
         const dy = p[1] - d.last[1];
@@ -471,28 +483,40 @@ export function ScratchpadSheet({
       const d = selDragRef.current;
       selDragRef.current = null;
       if (!d) {
-        marqueeRef.current = null;
+        lassoRef.current = null;
         paint();
         return;
       }
-      if (d.mode === "marquee") {
-        const mq = marqueeRef.current;
-        marqueeRef.current = null;
-        if (mq) {
-          const x0 = Math.min(mq.x0, mq.x1);
-          const x1 = Math.max(mq.x0, mq.x1);
-          const y0 = Math.min(mq.y0, mq.y1);
-          const y1 = Math.max(mq.y0, mq.y1);
-          const next = new Set<number>();
-          if (x1 - x0 > 0.008 || y1 - y0 > 0.008) {
+      if (d.mode === "lasso") {
+        const path = lassoRef.current ?? [];
+        lassoRef.current = null;
+        const end = posOf(e);
+        const tail = path[path.length - 1];
+        if (!tail || Math.hypot(end[0] - tail[0], end[1] - tail[1]) >= 0.003) {
+          path.push(end);
+        }
+        const next = new Set<number>();
+        if (path.length >= 3) {
+          let minX = 1;
+          let maxX = 0;
+          let minY = 1;
+          let maxY = 0;
+          for (const [x, y] of path) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+          // 圈选范围过小视为点击，不选中任何笔迹
+          if (maxX - minX > 0.01 || maxY - minY > 0.012) {
             strokesRef.current.forEach((s, i) => {
-              if (s.points.some(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)) {
+              if (s.points.some(([x, y]) => pointInPolygon(x, y, path))) {
                 next.add(i);
               }
             });
           }
-          updateSelected(next);
         }
+        updateSelected(next);
         paint();
       } else {
         if (d.moved) {
@@ -532,7 +556,7 @@ export function ScratchpadSheet({
       setRedoStack((r) => [...r, entry].slice(-40));
     }
     setUndoStack((s) => s.slice(0, -1));
-    marqueeRef.current = null;
+    lassoRef.current = null;
     selDragRef.current = null;
     updateSelected(new Set());
     setRevision((v) => v + 1);
@@ -549,7 +573,7 @@ export function ScratchpadSheet({
       setUndoStack((s) => [...s, entry].slice(-40));
     }
     setRedoStack((s) => s.slice(0, -1));
-    marqueeRef.current = null;
+    lassoRef.current = null;
     selDragRef.current = null;
     updateSelected(new Set());
     setRevision((v) => v + 1);
@@ -560,14 +584,14 @@ export function ScratchpadSheet({
     if (!list.length) return;
     pushReplaceHistory(cloneStrokes(list), []);
     setStrokes([]);
-    marqueeRef.current = null;
+    lassoRef.current = null;
     selDragRef.current = null;
     updateSelected(new Set());
     setRevision((v) => v + 1);
   };
 
   const clearSelection = () => {
-    marqueeRef.current = null;
+    lassoRef.current = null;
     selDragRef.current = null;
     updateSelected(new Set());
     paint();
@@ -611,7 +635,7 @@ export function ScratchpadSheet({
     setTool(next);
     toolRef.current = next;
     if (next !== "select") {
-      marqueeRef.current = null;
+      lassoRef.current = null;
       selDragRef.current = null;
       updateSelected(new Set());
       paint();
@@ -624,7 +648,7 @@ export function ScratchpadSheet({
   };
 
   const collapseBar = () => {
-    marqueeRef.current = null;
+    lassoRef.current = null;
     selDragRef.current = null;
     updateSelected(new Set());
     setCollapsed(true);
@@ -822,11 +846,11 @@ export function ScratchpadSheet({
             variant={tool === "select" ? "default" : "ghost"}
             aria-pressed={tool === "select"}
             aria-label="框选"
-            title="框选（圈住笔迹后拖动移动，可复制 / 删除）"
+            title="框选（自由圈选笔迹后拖动移动，可复制 / 删除）"
             onClick={() => activateTool("select")}
             className="rounded-full transition-transform duration-150 ease-out active:scale-90"
           >
-            <BoxSelect className="size-4" />
+            <LassoSelect className="size-4" />
           </Button>
 
           {tool === "select" ? (
