@@ -864,7 +864,7 @@ export function QuestionCard({
             ref={textareaRef}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            maxLength={400}
+            maxLength={5000}
             rows={5}
             placeholder="例如：忘了验证洛必达法则的使用条件 / 分部积分符号写反 / 漏了定义域 x>0 …"
             onKeyDown={(e) => {
@@ -877,7 +877,7 @@ export function QuestionCard({
           />
           <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground">
             <span>Ctrl / ⌘ + Enter 保存</span>
-            <span className="tabular-nums">{draft.length} / 400</span>
+            <span className="tabular-nums">{draft.length} / 5000</span>
           </div>
         </div>
 
