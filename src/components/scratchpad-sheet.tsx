@@ -3,10 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  BoxSelect,
+  Copy,
   Eraser,
   GripVertical,
+  Highlighter,
   Minimize2,
   PenLine,
+  Redo2,
   Trash2,
   Undo2,
   X,
@@ -33,17 +37,89 @@ const COLORS = [
   { key: "red", label: "批注红", light: "#9c3b2c", dark: "#ff9d87" },
 ] as const;
 
-type Tool = "pen" | "eraser";
+const HIGHLIGHT_COLOR = { light: "#f2cf5b", dark: "#ffe08a" } as const;
+const SELECT_COLOR = "#3b82f6";
+
+type Tool = "pen" | "highlighter" | "eraser" | "select";
 
 interface Stroke {
   color: string;
   width: number;
   erase: boolean;
+  highlight?: boolean;
   points: Array<[number, number]>;
 }
 
+interface HistoryEntry {
+  kind: "add" | "replace";
+  stroke?: Stroke;
+  prev?: Stroke[];
+  next?: Stroke[];
+}
+
+interface SelRect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+type SelDrag =
+  | { mode: "marquee"; start: [number, number] }
+  | { mode: "move"; last: [number, number]; base: Stroke[]; moved: boolean };
+
 function clamp(v: number, min: number, max: number) {
   return Math.min(max, Math.max(min, v));
+}
+
+function cloneStrokes(list: Stroke[]): Stroke[] {
+  return list.map((s) => ({
+    ...s,
+    points: s.points.map(([x, y]) => [x, y] as [number, number]),
+  }));
+}
+
+/** 选中笔迹的包围盒（归一化坐标） */
+function computeBBox(strokes: Stroke[], selected: Set<number>): SelRect | null {
+  if (selected.size === 0) return null;
+  let x0 = 1;
+  let y0 = 1;
+  let x1 = 0;
+  let y1 = 0;
+  let any = false;
+  selected.forEach((i) => {
+    const s = strokes[i];
+    if (!s) return;
+    for (const [x, y] of s.points) {
+      if (x < x0) x0 = x;
+      if (y < y0) y0 = y;
+      if (x > x1) x1 = x;
+      if (y > y1) y1 = y;
+      any = true;
+    }
+  });
+  return any ? { x0, y0, x1, y1 } : null;
+}
+
+function drawStroke(ctx: CanvasRenderingContext2D, s: Stroke, w: number, h: number) {
+  if (!s.points.length) return;
+  ctx.globalCompositeOperation = s.erase ? "destination-out" : "source-over";
+  ctx.globalAlpha = s.highlight ? 0.38 : 1;
+  ctx.strokeStyle = s.color;
+  ctx.lineWidth = s.width;
+  ctx.beginPath();
+  const [x0, y0] = s.points[0];
+  ctx.moveTo(x0 * w, y0 * h);
+  if (s.points.length === 1) {
+    ctx.lineTo(x0 * w + 0.1, y0 * h + 0.1);
+  }
+  for (let i = 1; i < s.points.length; i++) {
+    const [x, y] = s.points[i];
+    ctx.lineTo(x * w, y * h);
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
 }
 
 export function ScratchpadSheet({
@@ -60,6 +136,9 @@ export function ScratchpadSheet({
   const [colorKey, setColorKey] = useState<string>("ink");
   const [width, setWidth] = useState<number>(3);
   const [isDark, setIsDark] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [undoStack, setUndoStack] = useState<HistoryEntry[]>([]);
+  const [redoStack, setRedoStack] = useState<HistoryEntry[]>([]);
 
   // 浮动工具栏：可拖动、可收起
   const [collapsed, setCollapsed] = useState(false);
@@ -80,6 +159,13 @@ export function ScratchpadSheet({
   const drawingRef = useRef<Stroke | null>(null);
   const lastRef = useRef<[number, number] | null>(null);
   const [portalReady, setPortalReady] = useState(false);
+
+  // 画布与选择状态 ref（供指针事件与重绘读取）
+  const strokesRef = useRef<Stroke[]>([]);
+  const selectedRef = useRef<Set<number>>(new Set());
+  const marqueeRef = useRef<SelRect | null>(null);
+  const toolRef = useRef<Tool>("pen");
+  const selDragRef = useRef<SelDrag | null>(null);
 
   useEffect(() => {
     setPortalReady(true);
@@ -125,25 +211,17 @@ export function ScratchpadSheet({
     };
   }, [open]);
 
-  // 快捷键：Esc 关闭（确认弹框打开时交给弹框处理），Ctrl/⌘+Z 撤销
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (confirmOpen) return;
-        e.preventDefault();
-        onOpenChange(false);
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        setStrokes((prev) => prev.slice(0, -1));
-        setRevision((v) => v + 1);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, confirmOpen, onOpenChange]);
+  // 每次渲染同步 ref
+  strokesRef.current = strokes;
+  selectedRef.current = selected;
+  toolRef.current = tool;
 
-  const redraw = useCallback(() => {
+  const updateSelected = useCallback((next: Set<number>) => {
+    selectedRef.current = next;
+    setSelected(next);
+  }, []);
+
+  const paint = useCallback(() => {
     const canvas = canvasRef.current;
     const box = boxRef.current;
     if (!canvas || !box) return;
@@ -164,43 +242,86 @@ export function ScratchpadSheet({
     ctx.clearRect(0, 0, w, h);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    for (const s of strokes) {
-      if (!s.points.length) continue;
-      ctx.globalCompositeOperation = s.erase ? "destination-out" : "source-over";
-      ctx.strokeStyle = s.color;
-      ctx.lineWidth = s.width;
-      ctx.beginPath();
-      const [x0, y0] = s.points[0];
-      ctx.moveTo(x0 * w, y0 * h);
-      if (s.points.length === 1) {
-        ctx.lineTo(x0 * w + 0.1, y0 * h + 0.1);
-      }
-      for (let i = 1; i < s.points.length; i++) {
-        const [x, y] = s.points[i];
-        ctx.lineTo(x * w, y * h);
-      }
-      ctx.stroke();
+    for (const s of strokesRef.current) {
+      drawStroke(ctx, s, w, h);
     }
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
-  }, [strokes]);
 
+    // 框选中的选框
+    const mq = marqueeRef.current;
+    if (mq) {
+      const x = Math.min(mq.x0, mq.x1) * w;
+      const y = Math.min(mq.y0, mq.y1) * h;
+      const mw = Math.abs(mq.x1 - mq.x0) * w;
+      const mh = Math.abs(mq.y1 - mq.y0) * h;
+      ctx.fillStyle = "rgba(59, 130, 246, 0.10)";
+      ctx.fillRect(x, y, mw, mh);
+      ctx.strokeStyle = SELECT_COLOR;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(x, y, mw, mh);
+      ctx.setLineDash([]);
+    }
+
+    // 选中笔迹的包围框与四角手柄
+    if (selectedRef.current.size > 0) {
+      const bbox = computeBBox(strokesRef.current, selectedRef.current);
+      if (bbox) {
+        const pad = 0.006;
+        const x = Math.max(0, bbox.x0 - pad) * w;
+        const y = Math.max(0, bbox.y0 - pad) * h;
+        const bw = Math.min(1, bbox.x1 + pad) * w - x;
+        const bh = Math.min(1, bbox.y1 + pad) * h - y;
+        ctx.fillStyle = "rgba(59, 130, 246, 0.07)";
+        ctx.fillRect(x, y, bw, bh);
+        ctx.strokeStyle = SELECT_COLOR;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(x, y, bw, bh);
+        ctx.setLineDash([]);
+        const hs = 6;
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = SELECT_COLOR;
+        const corners: Array<[number, number]> = [
+          [x, y],
+          [x + bw, y],
+          [x, y + bh],
+          [x + bw, y + bh],
+        ];
+        for (const [cx, cy] of corners) {
+          ctx.beginPath();
+          ctx.rect(cx - hs / 2, cy - hs / 2, hs, hs);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    }
+  }, []);
+
+  // 状态变化后重绘
   useEffect(() => {
     if (!open) return;
-    const raf = requestAnimationFrame(redraw);
+    const raf = requestAnimationFrame(() => paint());
+    return () => cancelAnimationFrame(raf);
+  }, [open, paint, strokes, selected, revision]);
+
+  // 视口尺寸变化重绘
+  useEffect(() => {
+    if (!open) return;
     const box = boxRef.current;
     let ro: ResizeObserver | null = null;
     if (box && typeof ResizeObserver !== "undefined") {
-      ro = new ResizeObserver(() => redraw());
+      ro = new ResizeObserver(() => paint());
       ro.observe(box);
     }
-    const onResize = () => redraw();
+    const onResize = () => paint();
     window.addEventListener("resize", onResize);
     return () => {
-      cancelAnimationFrame(raf);
       ro?.disconnect();
       window.removeEventListener("resize", onResize);
     };
-  }, [open, redraw]);
+  }, [open, paint]);
 
   const posOf = (e: React.PointerEvent<HTMLCanvasElement>): [number, number] => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -222,6 +343,7 @@ export function ScratchpadSheet({
     const dpr = window.devicePixelRatio || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalCompositeOperation = stroke.erase ? "destination-out" : "source-over";
+    ctx.globalAlpha = stroke.highlight ? 0.38 : 1;
     ctx.strokeStyle = stroke.color;
     ctx.lineWidth = stroke.width;
     ctx.lineCap = "round";
@@ -230,19 +352,68 @@ export function ScratchpadSheet({
     ctx.moveTo(from[0] * w, from[1] * h);
     ctx.lineTo(to[0] * w, to[1] * h);
     ctx.stroke();
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
+
+    if (tool === "select") {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const p = posOf(e);
+      const bbox = computeBBox(strokesRef.current, selectedRef.current);
+      if (bbox && selectedRef.current.size > 0) {
+        const pad = 0.008;
+        if (
+          p[0] >= bbox.x0 - pad &&
+          p[0] <= bbox.x1 + pad &&
+          p[1] >= bbox.y0 - pad &&
+          p[1] <= bbox.y1 + pad
+        ) {
+          selDragRef.current = {
+            mode: "move",
+            last: p,
+            base: cloneStrokes(strokesRef.current),
+            moved: false,
+          };
+          return;
+        }
+      }
+      updateSelected(new Set());
+      selDragRef.current = { mode: "marquee", start: p };
+      marqueeRef.current = { x0: p[0], y0: p[1], x1: p[0], y1: p[1] };
+      paint();
+      return;
+    }
+
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = posOf(e);
-    const stroke: Stroke = {
-      color: tool === "eraser" ? "#000000" : colorHex(colorKey),
-      width: tool === "eraser" ? Math.max(width * 4, 18) : width,
-      erase: tool === "eraser",
-      points: [p],
-    };
+    if (selectedRef.current.size > 0) updateSelected(new Set());
+    let stroke: Stroke;
+    if (tool === "eraser") {
+      stroke = {
+        color: "#000000",
+        width: Math.max(width * 4, 18),
+        erase: true,
+        points: [p],
+      };
+    } else if (tool === "highlighter") {
+      stroke = {
+        color: isDark ? HIGHLIGHT_COLOR.dark : HIGHLIGHT_COLOR.light,
+        width: Math.max(width * 3.5, 12),
+        erase: false,
+        highlight: true,
+        points: [p],
+      };
+    } else {
+      stroke = {
+        color: colorHex(colorKey),
+        width,
+        erase: false,
+        points: [p],
+      };
+    }
     drawingRef.current = stroke;
     lastRef.current = p;
     setStrokes((prev) => [...prev, stroke]);
@@ -250,6 +421,32 @@ export function ScratchpadSheet({
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (tool === "select") {
+      const d = selDragRef.current;
+      if (!d) return;
+      const p = posOf(e);
+      if (d.mode === "marquee") {
+        marqueeRef.current = { x0: d.start[0], y0: d.start[1], x1: p[0], y1: p[1] };
+        paint();
+      } else {
+        const dx = p[0] - d.last[0];
+        const dy = p[1] - d.last[1];
+        if (dx === 0 && dy === 0) return;
+        d.moved = true;
+        const list = strokesRef.current;
+        selectedRef.current.forEach((i) => {
+          const s = list[i];
+          if (!s) return;
+          for (const pt of s.points) {
+            pt[0] = clamp(pt[0] + dx, 0, 1);
+            pt[1] = clamp(pt[1] + dy, 0, 1);
+          }
+        });
+        d.last = p;
+        paint();
+      }
+      return;
+    }
     const stroke = drawingRef.current;
     const last = lastRef.current;
     if (!stroke || !last) return;
@@ -259,7 +456,55 @@ export function ScratchpadSheet({
     lastRef.current = p;
   };
 
-  const endStroke = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const pushReplaceHistory = (prev: Stroke[], next: Stroke[]) => {
+    setUndoStack((s) => [...s, { kind: "replace" as const, prev, next }].slice(-40));
+    setRedoStack([]);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (tool === "select") {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      const d = selDragRef.current;
+      selDragRef.current = null;
+      if (!d) {
+        marqueeRef.current = null;
+        paint();
+        return;
+      }
+      if (d.mode === "marquee") {
+        const mq = marqueeRef.current;
+        marqueeRef.current = null;
+        if (mq) {
+          const x0 = Math.min(mq.x0, mq.x1);
+          const x1 = Math.max(mq.x0, mq.x1);
+          const y0 = Math.min(mq.y0, mq.y1);
+          const y1 = Math.max(mq.y0, mq.y1);
+          const next = new Set<number>();
+          if (x1 - x0 > 0.008 || y1 - y0 > 0.008) {
+            strokesRef.current.forEach((s, i) => {
+              if (s.points.some(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)) {
+                next.add(i);
+              }
+            });
+          }
+          updateSelected(next);
+        }
+        paint();
+      } else {
+        if (d.moved) {
+          pushReplaceHistory(d.base, cloneStrokes(strokesRef.current));
+          setStrokes((prev) => [...prev]);
+          setRevision((v) => v + 1);
+        }
+        paint();
+      }
+      return;
+    }
+
     if (!drawingRef.current) return;
     drawingRef.current = null;
     lastRef.current = null;
@@ -268,23 +513,167 @@ export function ScratchpadSheet({
     } catch {
       // ignore
     }
+    setUndoStack((s) => [...s, { kind: "add" as const }].slice(-60));
+    setRedoStack([]);
     setRevision((v) => v + 1);
   };
 
   const undo = () => {
-    setStrokes((prev) => prev.slice(0, -1));
+    if (!undoStack.length) return;
+    const entry = undoStack[undoStack.length - 1];
+    if (entry.kind === "add") {
+      const list = strokesRef.current;
+      if (!list.length) return;
+      const stroke = list[list.length - 1];
+      setStrokes(list.slice(0, -1));
+      setRedoStack((r) => [...r, { kind: "add" as const, stroke }].slice(-60));
+    } else {
+      setStrokes(entry.prev ?? []);
+      setRedoStack((r) => [...r, entry].slice(-40));
+    }
+    setUndoStack((s) => s.slice(0, -1));
+    marqueeRef.current = null;
+    selDragRef.current = null;
+    updateSelected(new Set());
+    setRevision((v) => v + 1);
+  };
+
+  const redo = () => {
+    if (!redoStack.length) return;
+    const entry = redoStack[redoStack.length - 1];
+    if (entry.kind === "add" && entry.stroke) {
+      setStrokes((prev) => [...prev, entry.stroke as Stroke]);
+      setUndoStack((s) => [...s, { kind: "add" as const }].slice(-60));
+    } else {
+      setStrokes(entry.next ?? []);
+      setUndoStack((s) => [...s, entry].slice(-40));
+    }
+    setRedoStack((s) => s.slice(0, -1));
+    marqueeRef.current = null;
+    selDragRef.current = null;
+    updateSelected(new Set());
     setRevision((v) => v + 1);
   };
 
   const clearAll = () => {
+    const list = strokesRef.current;
+    if (!list.length) return;
+    pushReplaceHistory(cloneStrokes(list), []);
     setStrokes([]);
+    marqueeRef.current = null;
+    selDragRef.current = null;
+    updateSelected(new Set());
     setRevision((v) => v + 1);
+  };
+
+  const clearSelection = () => {
+    marqueeRef.current = null;
+    selDragRef.current = null;
+    updateSelected(new Set());
+    paint();
+  };
+
+  const deleteSelection = () => {
+    const list = strokesRef.current;
+    if (selectedRef.current.size === 0) return;
+    const next = list.filter((_, i) => !selectedRef.current.has(i));
+    pushReplaceHistory(cloneStrokes(list), cloneStrokes(next));
+    setStrokes(next);
+    updateSelected(new Set());
+    setRevision((v) => v + 1);
+  };
+
+  const duplicateSelection = () => {
+    const list = strokesRef.current;
+    if (selectedRef.current.size === 0) return;
+    const offset = 0.028;
+    const copies: Stroke[] = [];
+    const baseIndex = list.length;
+    selectedRef.current.forEach((i) => {
+      const s = list[i];
+      if (!s) return;
+      copies.push({
+        ...s,
+        points: s.points.map(
+          ([x, y]) => [clamp(x + offset, 0, 1), clamp(y + offset, 0, 1)] as [number, number]
+        ),
+      });
+    });
+    if (!copies.length) return;
+    const next = [...list, ...copies];
+    pushReplaceHistory(cloneStrokes(list), cloneStrokes(next));
+    setStrokes(next);
+    updateSelected(new Set(copies.map((_, k) => baseIndex + k)));
+    setRevision((v) => v + 1);
+  };
+
+  const activateTool = (next: Tool) => {
+    setTool(next);
+    toolRef.current = next;
+    if (next !== "select") {
+      marqueeRef.current = null;
+      selDragRef.current = null;
+      updateSelected(new Set());
+      paint();
+    }
   };
 
   const close = () => {
     setConfirmOpen(false);
     onOpenChange(false);
   };
+
+  const collapseBar = () => {
+    marqueeRef.current = null;
+    selDragRef.current = null;
+    updateSelected(new Set());
+    setCollapsed(true);
+    paint();
+  };
+
+  // 快捷键（通过 ref 读取最新动作，避免反复绑定监听）
+  const actionsRef = useRef({
+    undo,
+    redo,
+    deleteSelection,
+    clearSelection,
+    paint,
+    updateSelected,
+  });
+  actionsRef.current = { undo, redo, deleteSelection, clearSelection, paint, updateSelected };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (confirmOpen) return;
+      const actions = actionsRef.current;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (toolRef.current === "select" && selectedRef.current.size > 0) {
+          actions.clearSelection();
+          return;
+        }
+        onOpenChange(false);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) actions.redo();
+        else actions.undo();
+        return;
+      }
+      if (
+        (e.key === "Delete" || e.key === "Backspace") &&
+        toolRef.current === "select" &&
+        selectedRef.current.size > 0
+      ) {
+        e.preventDefault();
+        actions.deleteSelection();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, confirmOpen, onOpenChange]);
 
   // 拖动浮动工具栏
   const onGripDown = (e: React.PointerEvent<HTMLSpanElement>) => {
@@ -338,14 +727,17 @@ export function ScratchpadSheet({
       <canvas
         ref={canvasRef}
         aria-label="草稿画布"
-        className="absolute inset-0 h-full w-full cursor-crosshair touch-none"
+        className={cn(
+          "absolute inset-0 h-full w-full touch-none",
+          tool === "select" ? "cursor-default" : "cursor-crosshair"
+        )}
         style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={endStroke}
-        onPointerCancel={endStroke}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
         onPointerLeave={(e) => {
-          if (drawingRef.current) endStroke(e);
+          if (tool !== "select" && drawingRef.current) handlePointerUp(e);
         }}
         onContextMenu={(e) => e.preventDefault()}
       />
@@ -371,7 +763,7 @@ export function ScratchpadSheet({
           aria-label="草稿工具栏"
           style={pos ? { left: pos.x, top: pos.y } : undefined}
           className={cn(
-            "fixed z-[70] flex max-w-[calc(100vw-16px)] flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-border/80 bg-card/90 px-2.5 py-2 shadow-lg backdrop-blur-md",
+            "fixed z-[70] flex w-max max-w-[calc(100vw-16px)] flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-border/80 bg-card/90 px-2.5 py-2 shadow-lg backdrop-blur-md",
             !pos && "bottom-4 left-1/2 -translate-x-1/2"
           )}
         >
@@ -395,10 +787,22 @@ export function ScratchpadSheet({
             aria-pressed={tool === "pen"}
             aria-label="画笔"
             title="画笔"
-            onClick={() => setTool("pen")}
+            onClick={() => activateTool("pen")}
             className="rounded-full transition-transform duration-150 ease-out active:scale-90"
           >
             <PenLine className="size-4" />
+          </Button>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant={tool === "highlighter" ? "default" : "ghost"}
+            aria-pressed={tool === "highlighter"}
+            aria-label="荧光笔"
+            title="荧光笔（半透明高亮）"
+            onClick={() => activateTool("highlighter")}
+            className="rounded-full transition-transform duration-150 ease-out active:scale-90"
+          >
+            <Highlighter className="size-4" />
           </Button>
           <Button
             type="button"
@@ -407,15 +811,71 @@ export function ScratchpadSheet({
             aria-pressed={tool === "eraser"}
             aria-label="橡皮"
             title="橡皮"
-            onClick={() => setTool("eraser")}
+            onClick={() => activateTool("eraser")}
             className="rounded-full transition-transform duration-150 ease-out active:scale-90"
           >
             <Eraser className="size-4" />
           </Button>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant={tool === "select" ? "default" : "ghost"}
+            aria-pressed={tool === "select"}
+            aria-label="框选"
+            title="框选（圈住笔迹后拖动移动，可复制 / 删除）"
+            onClick={() => activateTool("select")}
+            className="rounded-full transition-transform duration-150 ease-out active:scale-90"
+          >
+            <BoxSelect className="size-4" />
+          </Button>
 
-          <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
+          {tool === "select" ? (
+            <>
+              <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                disabled={selected.size === 0}
+                aria-label="复制所选"
+                title="复制所选（复制后自动选中副本，可直接拖动摆放）"
+                onClick={duplicateSelection}
+                className="rounded-full transition-transform duration-150 ease-out active:scale-90"
+              >
+                <Copy className="size-4" />
+              </Button>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                disabled={selected.size === 0}
+                aria-label="删除所选"
+                title="删除所选（Delete / Backspace）"
+                onClick={deleteSelection}
+                className="rounded-full text-wrong hover:bg-wrong/10 hover:text-wrong"
+              >
+                <Trash2 className="size-4" />
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                disabled={selected.size === 0}
+                aria-label="取消选择"
+                title="取消选择 (Esc)"
+                onClick={clearSelection}
+                className="rounded-full"
+              >
+                取消
+              </Button>
+            </>
+          ) : null}
 
-          {COLORS.map((c) => (
+          {tool !== "select" ? (
+            <>
+              <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
+
+              {COLORS.map((c) => (
             <button
               key={c.key}
               type="button"
@@ -424,7 +884,7 @@ export function ScratchpadSheet({
               aria-pressed={colorKey === c.key && tool === "pen"}
               onClick={() => {
                 setColorKey(c.key);
-                setTool("pen");
+                activateTool("pen");
               }}
               className={cn(
                 "size-6 rounded-full border-2 transition-transform duration-150 ease-out active:scale-90",
@@ -452,6 +912,8 @@ export function ScratchpadSheet({
               className="w-16 sm:w-20"
             />
           </div>
+            </>
+          ) : null}
 
           <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
 
@@ -460,12 +922,24 @@ export function ScratchpadSheet({
             size="icon-sm"
             variant="ghost"
             onClick={undo}
-            disabled={strokes.length === 0}
+            disabled={undoStack.length === 0}
             aria-label="撤销"
             title="撤销 (Ctrl/⌘+Z)"
             className="rounded-full transition-transform duration-150 ease-out active:scale-90"
           >
             <Undo2 className="size-4" />
+          </Button>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            onClick={redo}
+            disabled={redoStack.length === 0}
+            aria-label="重做"
+            title="重做 (Ctrl/⌘+Shift+Z)"
+            className="rounded-full transition-transform duration-150 ease-out active:scale-90"
+          >
+            <Redo2 className="size-4" />
           </Button>
 
           <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
@@ -476,7 +950,7 @@ export function ScratchpadSheet({
                 variant="ghost"
                 disabled={strokes.length === 0}
                 aria-label="清空草稿"
-                title="清空草稿"
+                title="清空草稿（可撤销）"
                 className="rounded-full transition-transform duration-150 ease-out active:scale-90"
               >
                 <Trash2 className="size-4" />
@@ -486,12 +960,18 @@ export function ScratchpadSheet({
               <AlertDialogHeader>
                 <AlertDialogTitle className="font-serif">清空草稿纸？</AlertDialogTitle>
                 <AlertDialogDescription>
-                  将清除当前画布上的全部笔迹，且无法撤销。
+                  将清除当前画布上的全部笔迹；清空后仍可点「撤销」找回。
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel className="rounded-none">取消</AlertDialogCancel>
-                <AlertDialogAction className="rounded-none" onClick={clearAll}>
+                <AlertDialogAction
+                  className="rounded-none"
+                  onClick={() => {
+                    clearAll();
+                    setConfirmOpen(false);
+                  }}
+                >
                   确认清空
                 </AlertDialogAction>
               </AlertDialogFooter>
@@ -502,7 +982,7 @@ export function ScratchpadSheet({
             type="button"
             size="icon-sm"
             variant="ghost"
-            onClick={() => setCollapsed(true)}
+            onClick={collapseBar}
             aria-label="收起画笔栏"
             title="收起画笔栏"
             className="rounded-full transition-transform duration-150 ease-out active:scale-90"
