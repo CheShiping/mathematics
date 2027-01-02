@@ -1,17 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Eraser, PenLine, Trash2, Undo2 } from "lucide-react";
+import { createPortal } from "react-dom";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+  Eraser,
+  GripVertical,
+  Minimize2,
+  PenLine,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,11 +25,12 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { STORAGE_KEYS, readStorage, writeStorage } from "@/lib/storage";
+import { cn } from "@/lib/utils";
 
 const COLORS = [
-  { key: "ink", value: "#082b55", label: "墨蓝" },
-  { key: "blue", value: "#083e78", label: "普鲁士蓝" },
-  { key: "red", value: "#9c3b2c", label: "批注红" },
+  { key: "ink", label: "墨蓝", light: "#082b55", dark: "#dbeaf5" },
+  { key: "blue", label: "普鲁士蓝", light: "#083e78", dark: "#8ec5ef" },
+  { key: "red", label: "批注红", light: "#9c3b2c", dark: "#ff9d87" },
 ] as const;
 
 type Tool = "pen" | "eraser";
@@ -38,6 +40,10 @@ interface Stroke {
   width: number;
   erase: boolean;
   points: Array<[number, number]>;
+}
+
+function clamp(v: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, v));
 }
 
 export function ScratchpadSheet({
@@ -53,11 +59,50 @@ export function ScratchpadSheet({
   const [tool, setTool] = useState<Tool>("pen");
   const [colorKey, setColorKey] = useState<string>("ink");
   const [width, setWidth] = useState<number>(3);
+  const [isDark, setIsDark] = useState(false);
+
+  // 浮动工具栏：可拖动、可收起
+  const [collapsed, setCollapsed] = useState(false);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{
+    startX: number;
+    startY: number;
+    left: number;
+    top: number;
+    w: number;
+    h: number;
+  } | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const drawingRef = useRef<Stroke | null>(null);
   const lastRef = useRef<[number, number] | null>(null);
+  const [portalReady, setPortalReady] = useState(false);
+
+  useEffect(() => {
+    setPortalReady(true);
+  }, []);
+
+  // 跟随深浅主题：透明画布直接叠在页面上，深色主题下换用浅色墨迹
+  useEffect(() => {
+    const el = document.documentElement;
+    const update = () => setIsDark(el.classList.contains("dark"));
+    update();
+    if (typeof MutationObserver === "undefined") return;
+    const mo = new MutationObserver(update);
+    mo.observe(el, { attributes: true, attributeFilter: ["class"] });
+    return () => mo.disconnect();
+  }, []);
+
+  const colorHex = useCallback(
+    (key: string) => {
+      const def = COLORS.find((c) => c.key === key) ?? COLORS[0];
+      return isDark ? def.dark : def.light;
+    },
+    [isDark]
+  );
 
   useEffect(() => {
     const saved = readStorage<Stroke[]>(STORAGE_KEYS.scratchpad, []);
@@ -69,6 +114,34 @@ export function ScratchpadSheet({
     if (!loaded) return;
     writeStorage(STORAGE_KEYS.scratchpad, strokes.slice(-300));
   }, [strokes, revision, loaded]);
+
+  // 打开草稿纸时锁定页面滚动
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
+
+  // 快捷键：Esc 关闭（确认弹框打开时交给弹框处理），Ctrl/⌘+Z 撤销
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (confirmOpen) return;
+        e.preventDefault();
+        onOpenChange(false);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        setStrokes((prev) => prev.slice(0, -1));
+        setRevision((v) => v + 1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, confirmOpen, onOpenChange]);
 
   const redraw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -164,9 +237,8 @@ export function ScratchpadSheet({
     if (e.pointerType === "mouse" && e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = posOf(e);
-    const color = COLORS.find((c) => c.key === colorKey)?.value ?? "#082b55";
     const stroke: Stroke = {
-      color: tool === "eraser" ? "#000000" : color,
+      color: tool === "eraser" ? "#000000" : colorHex(colorKey),
       width: tool === "eraser" ? Math.max(width * 4, 18) : width,
       erase: tool === "eraser",
       points: [p],
@@ -209,70 +281,166 @@ export function ScratchpadSheet({
     setRevision((v) => v + 1);
   };
 
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 rounded-none border-l border-border bg-background p-0 sm:max-w-[560px]"
-      >
-        <SheetHeader className="border-b border-border px-5 py-4">
-          <SheetTitle className="font-serif text-xl">草稿纸</SheetTitle>
-          <SheetDescription className="font-mono text-[11px] tracking-[0.06em] text-muted-foreground">
-            Scratchpad · 随手演算，自动保存在本机浏览器
-          </SheetDescription>
-        </SheetHeader>
+  const close = () => {
+    setConfirmOpen(false);
+    onOpenChange(false);
+  };
 
-        <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
-          <ToggleGroup
-            type="single"
-            value={tool}
-            onValueChange={(v) => {
-              if (v === "pen" || v === "eraser") setTool(v);
-            }}
-            variant="outline"
-            className="rounded-none"
+  // 拖动浮动工具栏
+  const onGripDown = (e: React.PointerEvent<HTMLSpanElement>) => {
+    const el = barRef.current;
+    if (!el) return;
+    e.preventDefault();
+    const rect = el.getBoundingClientRect();
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      left: rect.left,
+      top: rect.top,
+      w: rect.width,
+      h: rect.height,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  };
+
+  const onGripMove = (e: React.PointerEvent<HTMLSpanElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const x = clamp(d.left + (e.clientX - d.startX), 8, Math.max(8, window.innerWidth - d.w - 8));
+    const y = clamp(d.top + (e.clientY - d.startY), 8, Math.max(8, window.innerHeight - d.h - 8));
+    setPos({ x, y });
+  };
+
+  const onGripUp = (e: React.PointerEvent<HTMLSpanElement>) => {
+    dragRef.current = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  };
+
+  if (!portalReady || !open) return null;
+
+  return createPortal(
+    <div
+      ref={boxRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="草稿纸"
+      className="fixed inset-0 z-[60] select-none overflow-hidden"
+    >
+      {/* 透明画布：直接铺满视口，题目透过画布可见 */}
+      <canvas
+        ref={canvasRef}
+        aria-label="草稿画布"
+        className="absolute inset-0 h-full w-full cursor-crosshair touch-none"
+        style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endStroke}
+        onPointerCancel={endStroke}
+        onPointerLeave={(e) => {
+          if (drawingRef.current) endStroke(e);
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+      />
+
+      {collapsed ? (
+        <button
+          type="button"
+          onClick={() => setCollapsed(false)}
+          aria-label="展开草稿工具栏"
+          title="展开草稿工具栏"
+          style={pos ? { left: pos.x, top: pos.y } : undefined}
+          className={cn(
+            "fixed z-[70] flex size-11 items-center justify-center rounded-full border border-border/80 bg-card/90 text-primary shadow-lg backdrop-blur-md transition-transform duration-150 ease-out active:scale-95",
+            !pos && "bottom-4 right-4"
+          )}
+        >
+          <PenLine className="size-4" />
+        </button>
+      ) : (
+        <div
+          ref={barRef}
+          role="toolbar"
+          aria-label="草稿工具栏"
+          style={pos ? { left: pos.x, top: pos.y } : undefined}
+          className={cn(
+            "fixed z-[70] flex max-w-[calc(100vw-16px)] flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-border/80 bg-card/90 px-2.5 py-2 shadow-lg backdrop-blur-md",
+            !pos && "bottom-4 left-1/2 -translate-x-1/2"
+          )}
+        >
+          <span
+            onPointerDown={onGripDown}
+            onPointerMove={onGripMove}
+            onPointerUp={onGripUp}
+            onPointerCancel={onGripUp}
+            role="button"
+            aria-label="拖动工具栏"
+            title="拖动工具栏"
+            className="flex h-8 w-5 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground active:cursor-grabbing"
           >
-            <ToggleGroupItem value="pen" aria-label="画笔" className="rounded-none px-2.5">
-              <PenLine className="size-3.5" />
-              画笔
-            </ToggleGroupItem>
-            <ToggleGroupItem value="eraser" aria-label="橡皮" className="rounded-none px-2.5">
-              <Eraser className="size-3.5" />
-              橡皮
-            </ToggleGroupItem>
-          </ToggleGroup>
+            <GripVertical className="size-4" />
+          </span>
 
-          <ToggleGroup
-            type="single"
-            value={colorKey}
-            onValueChange={(v) => {
-              if (v) {
-                setColorKey(v);
+          <Button
+            type="button"
+            size="icon-sm"
+            variant={tool === "pen" ? "default" : "ghost"}
+            aria-pressed={tool === "pen"}
+            aria-label="画笔"
+            title="画笔"
+            onClick={() => setTool("pen")}
+            className="rounded-full transition-transform duration-150 ease-out active:scale-90"
+          >
+            <PenLine className="size-4" />
+          </Button>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant={tool === "eraser" ? "default" : "ghost"}
+            aria-pressed={tool === "eraser"}
+            aria-label="橡皮"
+            title="橡皮"
+            onClick={() => setTool("eraser")}
+            className="rounded-full transition-transform duration-150 ease-out active:scale-90"
+          >
+            <Eraser className="size-4" />
+          </Button>
+
+          <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
+
+          {COLORS.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              aria-label={c.label}
+              title={c.label}
+              aria-pressed={colorKey === c.key && tool === "pen"}
+              onClick={() => {
+                setColorKey(c.key);
                 setTool("pen");
-              }
-            }}
-            variant="outline"
-            className="rounded-none"
-          >
-            {COLORS.map((c) => (
-              <ToggleGroupItem
-                key={c.key}
-                value={c.key}
-                aria-label={c.label}
-                title={c.label}
-                className="rounded-none px-2"
-              >
-                <span
-                  className="size-3.5 border border-border"
-                  style={{ backgroundColor: c.value }}
-                />
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+              }}
+              className={cn(
+                "size-6 rounded-full border-2 transition-transform duration-150 ease-out active:scale-90",
+                colorKey === c.key && tool === "pen"
+                  ? "border-primary ring-2 ring-primary/35"
+                  : "border-border/70"
+              )}
+              style={{ backgroundColor: colorHex(c.key) }}
+            />
+          ))}
 
-          <div className="flex min-w-[130px] flex-1 items-center gap-2">
-            <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-              粗细 {width}
+          <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
+
+          <div className="flex items-center gap-1.5 px-1">
+            <span className="w-5 text-center font-mono text-[10px] tabular-nums text-muted-foreground">
+              {width}
             </span>
             <Slider
               value={[width]}
@@ -280,77 +448,83 @@ export function ScratchpadSheet({
               max={14}
               step={1}
               onValueChange={(v) => setWidth(v[0] ?? 3)}
-              className="w-full min-w-[60px]"
+              aria-label="画笔粗细"
+              className="w-16 sm:w-20"
             />
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={undo}
-              disabled={strokes.length === 0}
-              className="rounded-none border-border bg-transparent hover:bg-secondary"
-            >
-              <Undo2 className="size-3.5" />
-              撤销
-            </Button>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={strokes.length === 0}
-                  className="rounded-none border-border bg-transparent hover:bg-secondary"
-                >
-                  <Trash2 className="size-3.5" />
-                  清空
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent className="rounded-none border-border bg-card">
-                <AlertDialogHeader>
-                  <AlertDialogTitle className="font-serif">清空草稿纸？</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    将清除当前画布上的全部笔迹，且无法撤销。
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel className="rounded-none">取消</AlertDialogCancel>
-                  <AlertDialogAction className="rounded-none" onClick={clearAll}>
-                    确认清空
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </div>
-        </div>
+          <span className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
 
-        <div className="min-h-0 flex-1 p-4">
-          <div
-            ref={boxRef}
-            className="grid-paper relative h-full min-h-[320px] w-full overflow-hidden border border-border"
-            style={{ backgroundColor: "#f7f5e6" }}
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            onClick={undo}
+            disabled={strokes.length === 0}
+            aria-label="撤销"
+            title="撤销 (Ctrl/⌘+Z)"
+            className="rounded-full transition-transform duration-150 ease-out active:scale-90"
           >
-            <canvas
-              ref={canvasRef}
-              className="absolute inset-0 h-full w-full cursor-crosshair touch-none"
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={endStroke}
-              onPointerCancel={endStroke}
-              onPointerLeave={(e) => {
-                if (drawingRef.current) endStroke(e);
-              }}
-            />
-          </div>
-        </div>
+            <Undo2 className="size-4" />
+          </Button>
 
-        <div className="border-t border-border px-5 py-2.5 font-mono text-[10px] leading-relaxed text-muted-foreground">
-          草稿内容自动保存在本机 · 支持鼠标 / 触屏 / 手写笔 · 纸张始终保持浅色，方便随时演算
+          <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+            <AlertDialogTrigger asChild>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                disabled={strokes.length === 0}
+                aria-label="清空草稿"
+                title="清空草稿"
+                className="rounded-full transition-transform duration-150 ease-out active:scale-90"
+              >
+                <Trash2 className="size-4" />
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent className="z-[90] rounded-none border-border bg-card">
+              <AlertDialogHeader>
+                <AlertDialogTitle className="font-serif">清空草稿纸？</AlertDialogTitle>
+                <AlertDialogDescription>
+                  将清除当前画布上的全部笔迹，且无法撤销。
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel className="rounded-none">取消</AlertDialogCancel>
+                <AlertDialogAction className="rounded-none" onClick={clearAll}>
+                  确认清空
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            onClick={() => setCollapsed(true)}
+            aria-label="收起画笔栏"
+            title="收起画笔栏"
+            className="rounded-full transition-transform duration-150 ease-out active:scale-90"
+          >
+            <Minimize2 className="size-4" />
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={close}
+            aria-label="关闭草稿纸"
+            title="关闭草稿纸 (Esc)"
+            className="h-8 rounded-full border-border bg-transparent px-2.5 transition-transform duration-150 ease-out hover:bg-secondary active:scale-95"
+          >
+            <X className="size-4" />
+            <span className="hidden sm:inline">完成</span>
+          </Button>
         </div>
-      </SheetContent>
-    </Sheet>
+      )}
+    </div>,
+    document.body
   );
 }
